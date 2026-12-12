@@ -14,9 +14,16 @@ productive quickly.
   - Backend: Django app located in `rfid_project/` with the core app
     `attendance/` (models: `Student`, `Log`; views in
     `attendance/views.py`; templates in `attendance/templates/attendance/`).
-  - Frontend: server-rendered Django templates + Bootstrap 4 and a few
-    AJAX endpoints (see `attendance/process/` path handled by
-    `attendance.views.process`).
+  - Frontend: server-rendered Django templates, one standalone stylesheet
+    (`attendance/static/attendance/kiosk.css`) and vanilla JS
+    (`kiosk.js`, `virtual-keyboard.js`). No Bootstrap, no jQuery. Pages:
+    `/` (present list, polls `/present/` every 2s) and `/manage/` (user list
+    polls the JSON endpoint `aujnjmciejidwwwenixasi/`, edits via POST
+    `/cardedit/`, name removal via POST `/cardselect/`). The home page deletes
+    an entry via CSRF-protected POST `/present/delete/` (not `/process/`,
+    which needs the bridge token).
+  - Alarm display is NOT part of this project anymore: it runs in a separate
+    application. Do not re-add `/alarm/` or a Divera switcher here.
   - Device: ESP8266/ESP32 firmware is configured via ESPHome YAML at
     `RFID_NodeMCU/RFID_NodeMCU.yaml` (PN532 NFC reader over I2C). The device
     streams the raw, hyphenated RFID UID over its USB-serial adapter
@@ -42,10 +49,16 @@ productive quickly.
     defined and the display configuration for a Raspberry Pi Wayland
     kiosk environment. Use it as a reference, not as a blind installer.
 
+- UI performance rule (Raspberry Pi 3 + WayVNC): the hardware is weak and
+  heavy animation makes the kiosk sluggish. Keep the UI lightweight: no
+  infinite/looping animations, no CSS `filter`/`backdrop-filter`, no big
+  gradients or shadows, no UI frameworks; state changes are instant. Skip
+  DOM re-renders when polled data is unchanged. Touch targets >= 48px,
+  layout must fit 800x480 without page scroll.
+
 - Project-specific patterns & conventions
-  - Views: Many views are function-based and use global module state
-    (see `attendance/views.py` — globals: `stat`, `selected`). Be careful
-    when refactoring concurrency or request-scope logic.
+  - Views: function-based; the manage page keeps the selected user in the
+    session (`selected_card_id`). No module-level mutable state.
   - Models: `Student` uses `card_id` (IntegerField) and may have blank
     profiles; `Log` stores per-scan records. `attendance/functions.py`
     contains helper `add_user()` that assumes a contiguous max `card_id`.

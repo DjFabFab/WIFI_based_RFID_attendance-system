@@ -2,7 +2,7 @@
 
 -> This attendance system is based on RFID technology for identification. The reader is an ESP8266/ESP32 running ESPHome (PN532 NFC reader over I2C) that streams the raw card UID over its local USB-serial port.
 
--> A host-side Python bridge (`rfid_project/rfid_serial_bridge.py`) reads that serial port (udev symlink `/dev/ttyRFID`) and forwards each UID to the Django backend. The server-side code is written using Django and the frontend is made using Bootstrap 4.
+-> A host-side Python bridge (`rfid_project/rfid_serial_bridge.py`) reads that serial port (udev symlink `/dev/ttyRFID`) and forwards each UID to the Django backend. The server-side code is written using Django; the frontend is plain HTML/CSS/vanilla JS, kept lightweight for the Raspberry Pi kiosk.
 
 -> No Wi-Fi or HTTP is used on the device — all attendance data flows over the local USB connection to the Django server, which stores it in SQLite.
 
@@ -18,9 +18,8 @@ Kurz: ESP8266/ESP32 (ESPHome) -> USB-Serial (/dev/ttyRFID) -> `rfid_serial_bridg
 # Technology Stack
 SOFTWARE:
 1) Django Framework
-2) Bootstrap
-3) Javascript-AJAX
-4) HTML und CSS
+2) HTML und CSS (eigenes, schlankes Kiosk-Stylesheet)
+3) Vanilla JavaScript (Polling, keine Frameworks)
 
 HARDWARE:
 1) ESP8266/ESP32 (mit ESPHome geflasht)

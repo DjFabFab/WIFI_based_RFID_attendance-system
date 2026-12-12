@@ -145,7 +145,7 @@ class PresentEndpointTests(TestCase):
         data = resp.json()
         self.assertEqual(len(data), 1)
         entry = data[0]
-        self.assertEqual(set(entry.keys()), {"name", "card_id", "date"})
+        self.assertEqual(set(entry.keys()), {"name", "card_id", "date", "since"})
         self.assertEqual(entry["name"], "Alice")
         self.assertEqual(entry["card_id"], 1234)
         self.assertEqual(entry["date"], datetime.now().strftime("%d.%m.%Y"))
@@ -246,3 +246,73 @@ class AlarmRemovedTests(TestCase):
 
     def test_nav_has_no_alarm_link(self):
         self.assertNotContains(Client().get("/"), 'href="/alarm/"')
+
+
+class KioskUiTests(TestCase):
+    """Home + manage pages and the UI-only endpoints."""
+
+    def setUp(self):
+        self.client = Client()
+        self.s = Student.objects.create(card_id=4711, name="Anna")
+        now = datetime.now()
+        self.log = Log.objects.create(ida=self.s.id, card_id=4711, name="Anna",
+                                      date=now, time_in=now, status="")
+
+    def test_home_renders_present_server_side(self):
+        resp = self.client.get("/")
+        self.assertContains(resp, 'class="present-name">Anna<')
+        self.assertNotContains(resp, "bootstrap")
+        self.assertNotContains(resp, "jquery")
+
+    def test_present_includes_since(self):
+        entry = self.client.get("/present/").json()[0]
+        self.assertRegex(entry["since"], r"^\d{2}:\d{2}$")
+
+    def test_present_delete_requires_post(self):
+        self.assertEqual(self.client.get("/present/delete/").status_code, 405)
+
+    def test_present_delete_works_with_bridge_token_set(self):
+        with patch.dict(os.environ, {"BRIDGE_TOKEN": "sekrit"}):
+            resp = self.client.post("/present/delete/", {"card_id": 4711})
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(Log.objects.filter(id=self.log.id).exists())
+
+    def test_present_delete_enforces_csrf(self):
+        c = Client(enforce_csrf_checks=True)
+        self.assertEqual(c.post("/present/delete/", {"card_id": 4711}).status_code, 403)
+
+    def test_present_delete_unknown_card(self):
+        self.assertEqual(self.client.post("/present/delete/", {"card_id": 1}).status_code, 404)
+        self.assertEqual(self.client.post("/present/delete/", {"card_id": "x"}).status_code, 400)
+
+    def test_users_json(self):
+        data = self.client.get("/aujnjmciejidwwwenixasi/").json()
+        self.assertEqual(data, [{"id": self.s.id, "card_id": 4711, "name": "Anna"}])
+
+    def test_edit_renames_and_syncs_open_log(self):
+        resp = self.client.post("/cardedit/", {"selected_card_id": self.s.id, "name": "  Anna B. "})
+        self.assertRedirects(resp, "/manage", fetch_redirect_response=False)
+        self.s.refresh_from_db(); self.log.refresh_from_db()
+        self.assertEqual(self.s.name, "Anna B.")
+        self.assertEqual(self.log.name, "Anna B.")
+
+    def test_edit_rejects_empty_name(self):
+        self.client.post("/cardedit/", {"selected_card_id": self.s.id, "name": " "})
+        self.s.refresh_from_db()
+        self.assertEqual(self.s.name, "Anna")
+
+    def test_remove_name_keeps_card(self):
+        self.client.post("/cardselect/", {"idsearch": self.s.id, "del": "1"})
+        self.s.refresh_from_db()
+        self.assertIsNone(self.s.name)
+        self.assertEqual(self.s.card_id, 4711)
+
+    def test_manage_preselects_after_save(self):
+        self.client.post("/cardedit/", {"selected_card_id": self.s.id, "name": "Anna"})
+        resp = self.client.get("/manage/")
+        self.assertContains(resp, 'id="selected-id-json" type="application/json">%d<' % self.s.id)
+        self.assertContains(resp, "Gespeichert: Anna")
+
+    def test_legacy_pages_removed(self):
+        for url in ("/users/", "/anujnjbxhabnajnxnixtry/", "/aujnjmciejidncjeiuwcni/"):
+            self.assertEqual(self.client.get(url).status_code, 404)

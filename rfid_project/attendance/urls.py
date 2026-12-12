@@ -20,13 +20,11 @@ from . import views
 urlpatterns = [
     path('', views.index , name = 'index'),
     path('home/', views.index , name = 'index'),
-    path('anujnjbxhabnajnxnixtry/', views.index1 , name = 'index1'),
     path('aujnjmciejidwwwenixasi/', views.manage1 , name = 'manage1'),
-    path('aujnjmciejidncjeiuwcni/', views.details1 , name = 'details1'),
     path('process/', views.process, name = 'process'),
-    path('users/', views.details, name = 'details'),
     path('manage/', views.manage , name = 'manage'),
     path('cardselect/', views.card , name = 'card'),
     path('cardedit/', views.edit , name = 'cardedit'),
     path('present/', views.present, name = 'present'),
+    path('present/delete/', views.present_delete, name='present_delete'),
 ]

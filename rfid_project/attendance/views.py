@@ -13,37 +13,32 @@ import os
 logger = logging.getLogger(__name__)
 
 
-def index1(request):
-	logf = Log.objects.filter(date=datetime.date.today()).order_by('-id')
-	dataset = {'log': logf}
-	return render(request, 'attendance/attendance.html', dataset)
-
-
-def search(request):
-	id_val = request.POST.get('search')
-	if id_val:
-		try:
-			sel_user = Student.objects.get(card_id=int(id_val))
-			logf = Log.objects.filter(
-				ida=id_val,
-				date__month=datetime.datetime.now().month,
-				date__year=datetime.datetime.now().year
-			).order_by('-id')
-			return render(request, 'attendance/search.html', {'use': sel_user, 'log': logf})
-		except (Student.DoesNotExist, ValueError):
-			return redirect('/')
-	return redirect('/')
-
-
-def index(request):
-	logs = Log.objects.filter(date=datetime.date.today(), time_out__isnull=True).order_by('-id').only("name", "card_id", "date")
-	present = [{'name': log.name, 'card_id': log.card_id, 'date': log.date.strftime('%d.%m.%Y')} for log in logs]
-	students = Student.objects.all().order_by('-id').only("id", "card_id", "name")
-	registered = [{'name': s.name or str(s.card_id), 'card_id': s.card_id} for s in students]
-	resp = render(request, 'attendance/index.html', {'initial_present_json': json.dumps(present), 'initial_present': present, 'registered_users': registered})
+def _no_store(resp):
 	resp["Cache-Control"] = "no-store, no-cache, must-revalidate"
 	resp["Pragma"] = "no-cache"
 	return resp
+
+
+def _present_entries():
+	"""Today's open attendance entries, newest first (shared by page + poll)."""
+	logs = Log.objects.filter(
+		date=datetime.date.today(), time_out__isnull=True
+	).order_by('-id').only("name", "card_id", "date", "time_in")
+	return [{
+		'name': log.name,
+		'card_id': log.card_id,
+		'date': log.date.strftime('%d.%m.%Y'),
+		'since': log.time_in.strftime('%H:%M') if log.time_in else '',
+	} for log in logs]
+
+
+def _user_entries():
+	users = Student.objects.order_by('-id').only("id", "card_id", "name")
+	return [{'id': u.id, 'card_id': u.card_id, 'name': u.name or ''} for u in users]
+
+
+def index(request):
+	return _no_store(render(request, 'attendance/index.html', {'initial_present': _present_entries()}))
 
 
 def process(request):
@@ -118,110 +113,88 @@ def attend(user):
 	return 'auth'
 
 
-def details1(request):
-	users = Student.objects.order_by('-id')
-	userset = {'users': users}
-	return render(request, 'attendance/userdetails.html', userset)
-
-
-def details(request):
-	return render(request, 'attendance/details.html')
-
-
 def manage1(request):
-	users = Student.objects.order_by('-id')
-	userset = {'users': users}
-	resp = render(request, 'attendance/allusers.html', userset)
-	resp["Cache-Control"] = "no-store, no-cache, must-revalidate"
-	resp["Pragma"] = "no-cache"
-	return resp
+	"""JSON list of all users, polled by the manage page."""
+	return _no_store(JsonResponse(_user_entries(), safe=False))
 
 
 def manage(request):
-	users = Student.objects.order_by('-id').only("id", "card_id", "name")
 	selected_id = request.session.get('selected_card_id')
-	selected_user = Student.objects.filter(id=selected_id).first() if selected_id else None
-	initial_manage = [{'id': u.id, 'card_id': u.card_id, 'name': u.name or ''} for u in users[:50]]
-	resp = render(request, 'attendance/manage.html', {'users': users, 'selected_user': selected_user, 'initial_manage_json': json.dumps(initial_manage)})
-	resp["Cache-Control"] = "no-store, no-cache, must-revalidate"
-	resp["Pragma"] = "no-cache"
-	return resp
+	return _no_store(render(request, 'attendance/manage.html', {
+		'initial_users': _user_entries(),
+		'selected_id': selected_id if isinstance(selected_id, int) else None,
+	}))
+
+
+def _selected_student(raw):
+	try:
+		return Student.objects.filter(id=int(raw)).first()
+	except (TypeError, ValueError):
+		return None
 
 
 def card(request):
 	if request.method != 'POST':
 		return redirect('/manage')
-	if request.POST.get("sel"):
-		ids = request.POST.get('idsearch', 'kuch nahi mila')
-		try:
-			user = Student.objects.filter(id=int(ids)).first()
-		except (ValueError, TypeError):
-			user = None
-		if user:
-			messages.info(request, 'Card is Selected')
-			request.session['selected_card_id'] = user.id
-		else:
-			messages.info(request, 'Card not found')
-		return redirect('/manage')
-	else:
-		ids = request.POST.get('idsearch')
-		try:
-			cid = int(ids)
-		except (ValueError, TypeError):
-			messages.info(request, 'Card not found')
-			return redirect('/manage')
-		if Student.objects.filter(id=cid).exists():
-			Student.objects.filter(id=cid).update(
-				name=None, dob=None, sex=None, email=None, address=None)
-			messages.info(request, 'Deleted Successfully')
-		else:
-			messages.info(request, 'Card not found')
-		return redirect('/manage')
-
-
-def edit(request):
-	selected_id = request.POST.get('selected_card_id') or request.POST.get('idsearch') or request.session.get('selected_card_id')
-	if selected_id is None or str(selected_id).strip() == '':
-		messages.info(request, 'No Card was Selected')
-		return redirect('/manage')
-	try:
-		selected_id = int(selected_id)
-	except (ValueError, TypeError):
-		messages.info(request, 'Card not found')
-		return redirect('/manage')
-	user = Student.objects.filter(id=selected_id).first()
+	user = _selected_student(request.POST.get('idsearch'))
 	if user is None:
-		messages.info(request, 'Card not found')
+		messages.error(request, 'Nutzer nicht gefunden')
 		return redirect('/manage')
-	name = request.POST.get('name')
-	dob = request.POST.get('date')
-	email = request.POST.get('email')
-	gender = request.POST.get('gender')
-	address = request.POST.get('address')
-	new = [name, dob, email, gender, address]
-	old = [user.name, user.dob, user.email, user.sex, user.address]
-	i = 0
-	for item in new:
-		if item == '' or item is None:
-			new[i] = old[i]
-		i = i + 1
-	user.name = new[0]
-	user.dob = new[1]
-	user.email = new[2]
-	user.sex = new[3]
-	user.address = new[4]
-	user.save()
-	messages.info(request, 'Profile Updated')
-	request.session.pop('selected_card_id', None)
+	request.session['selected_card_id'] = user.id
+	if request.POST.get("sel"):
+		messages.info(request, 'Nutzer ausgewählt')
+	else:
+		Student.objects.filter(id=user.id).update(
+			name=None, dob=None, sex=None, email=None, address=None)
+		messages.success(request, 'Name entfernt — Karte bleibt registriert')
 	return redirect('/manage')
 
 
+def edit(request):
+	if request.method != 'POST':
+		return redirect('/manage')
+	raw = request.POST.get('selected_card_id') or request.POST.get('idsearch') or request.session.get('selected_card_id')
+	if raw is None or str(raw).strip() == '':
+		messages.error(request, 'Kein Nutzer ausgewählt')
+		return redirect('/manage')
+	user = _selected_student(raw)
+	if user is None:
+		messages.error(request, 'Nutzer nicht gefunden')
+		return redirect('/manage')
+	name = (request.POST.get('name') or '').strip()
+	if not name:
+		messages.error(request, 'Bitte einen Namen eingeben')
+		request.session['selected_card_id'] = user.id
+		return redirect('/manage')
+	user.name = name[:50]
+	user.save(update_fields=['name'])
+	# Keep today's open attendance entry in sync with the new name.
+	Log.objects.filter(ida=user.id, time_out__isnull=True).update(name=user.name)
+	request.session['selected_card_id'] = user.id
+	messages.success(request, 'Gespeichert: ' + user.name)
+	return redirect('/manage')
+
+
+def present_delete(request):
+	"""Delete today's open entry for a card (UI 'Löschen' on the home page).
+
+	Separate from /process/ because that endpoint requires the bridge token;
+	this one is a CSRF-protected POST from the kiosk page itself.
+	"""
+	if request.method != 'POST':
+		return HttpResponse('method not allowed', status=405)
+	try:
+		cid = int(request.POST.get('card_id', ''))
+	except (TypeError, ValueError):
+		return HttpResponse('invalid card id', status=400)
+	open_log = Log.objects.filter(
+		card_id=cid, time_out__isnull=True,
+		date=datetime.date.today()).order_by('-time_in').first()
+	if open_log is None:
+		return HttpResponse('no open entry', status=404)
+	open_log.delete()
+	return HttpResponse('deleted')
+
+
 def present(request):
-	logs = Log.objects.filter(
-		date=datetime.date.today(), time_out__isnull=True).order_by('-id').only("name", "card_id", "date")
-	data = [{'name': log.name, 'card_id': log.card_id,
-			 'date': log.date.strftime('%d.%m.%Y')} for log in logs]
-	resp = JsonResponse(data, safe=False)
-	resp["Cache-Control"] = "no-store, no-cache, must-revalidate"
-	resp["Pragma"] = "no-cache"
-	return resp
+	return _no_store(JsonResponse(_present_entries(), safe=False))

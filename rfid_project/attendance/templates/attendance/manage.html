@@ -1,123 +1,167 @@
 {% extends 'attendance/basic.html' %}
-
-{% block title %}Nutzerverwaltung{% endblock %}
-
+{% block title %}Nutzer — Presency{% endblock %}
 {% block body %}
-<div class="container-fluid">
-  <div class="row">
-    <div class="col-12">
-      <h1 class="manage-title text-center">Nutzerverwaltung</h1>
-
-      <div class="manage-grid">
-
-        <!-- LEFT PANEL: AUSWAHL -->
-        <div class="manage-panel">
-          <span class="manage-section-title">Auswahl</span>
-
-          <form class="manage-actions" action="/cardselect/" method="post">
-            {% csrf_token %}
-            <div style="width:100%; flex:1 1 auto;">
-              <label for="inlineFormInputName2" class="manage-field-label" title="Interne Nutzer-ID auswählen">ID auswählen</label>
-              <select name="idsearch" class="manage-select" id="inlineFormInputName2" required title="Nutzer aus Liste wählen">
-                <option value="" disabled selected>— Bitte wählen —</option>
-                {% for user in users %}
-                  <option value="{{ user.id }}" title="ID {{ user.id }} — Card {{ user.card_id }}{% if user.name %} — {{ user.name }}{% endif %}">{% if user.name %}{{ user.name }}{% else %}{{ user.id }}{% endif %}</option>
-                {% endfor %}
-              </select>
-            </div>
-            <button type="submit" name="sel" class="btn btn-warning" value="Auswählen" title="Ausgewählten Nutzer zum Bearbeiten laden">Auswählen</button>
-            <button type="submit" name="del" class="btn btn-danger" value="Entfernen" title="Nutzerdaten löschen — Karte bleibt erhalten">Entfernen</button>
-          </form>
-
-          {% if messages %}
-            {% for message in messages %}
-              {% if 'error' in message.tags or 'danger' in message.tags %}
-                <span class="manage-toast toast-danger"><span class="pill-dot"></span>{{ message }}</span>
-              {% elif 'warning' in message.tags %}
-                <span class="manage-toast toast-warning"><span class="pill-dot"></span>{{ message }}</span>
-              {% elif 'success' in message.tags %}
-                <span class="manage-toast toast-success"><span class="pill-dot"></span>{{ message }}</span>
-              {% else %}
-                <span class="manage-toast"><span class="pill-dot"></span>{{ message }}</span>
-              {% endif %}
-            {% endfor %}
-          {% endif %}
-        </div>
-
-        <!-- RIGHT PANEL: BEARBEITEN -->
-        <div class="manage-panel">
-          <span class="manage-section-title">Bearbeiten</span>
-
-          <form action="/cardedit/" method="post" class="manage-form">
-            {% csrf_token %}
-            {% if selected_user %}
-              <span class="manage-selected-pill"><span class="pill-dot"></span>Ausgewählt: {{ selected_user.name|default:selected_user.id }} (ID {{ selected_user.id }})</span>
-            {% else %}
-              <span class="manage-edit-empty">Kein Nutzer ausgewählt</span>
-            {% endif %}
-
-            <input type="hidden" name="selected_card_id" id="selected_card_id" value="{% if selected_user %}{{ selected_user.id }}{% endif %}">
-
-            <div>
-              <label for="name" class="manage-field-label" title="Nutzername für ausgewählte Karte">Name</label>
-              <input type="text" name="name" class="form-control" id="name" placeholder="Name eingeben" title="Neuen Namen eingeben">
-            </div>
-
-            <button type="submit" class="btn btn-warning" title="Namen für ausgewählten Nutzer speichern">Speichern</button>
-          </form>
-        </div>
-
-      </div>
-
-      <!-- BOTTOM TABLE: ALLE NUTZER -->
-      <div class="manage-table-wrap" style="margin-top:14px;">
-        <span class="manage-section-title" style="padding:0 4px;">Alle Nutzer</span>
-        <div class="manage-table-scroll">
-          <table class="manage-table">
-            <thead>
-              <tr>
-                <th title="Interne Datenbank-ID (Primärschlüssel)">ID.No</th>
-                <th title="RFID Karten-ID (dezimal, von PN532)">CardID</th>
-                <th title="Nutzername">Name</th>
-              </tr>
-            </thead>
-            <tbody id="manage" class="manage">
-            </tbody>
-          </table>
-        </div>
-      </div>
-
+<div class="manage">
+  <section class="panel" aria-labelledby="list-title">
+    <div class="panel-head">
+      <h1 class="panel-title" id="list-title">Nutzer</h1>
+      <span class="edit-meta" id="user-count">{{ initial_users|length }}</span>
     </div>
-  </div>
-</div>
-{{ initial_manage_json|json_script:"initial-manage" }}
-{% endblock %}
+    <label class="sr-only" for="filter">Nutzer suchen</label>
+    <input class="input" type="search" id="filter" placeholder="Suchen (Name oder Karte)" autocomplete="off">
+    <ul class="user-list" id="user-list" aria-label="Alle Nutzer"></ul>
+  </section>
 
+  <section class="panel" aria-labelledby="edit-title">
+    <h2 class="panel-title" id="edit-title">Bearbeiten</h2>
+
+    {% for message in messages %}
+      <p class="flash{% if message.level_tag == 'success' %} flash-success{% elif message.level_tag == 'error' %} flash-error{% endif %}" role="status">{{ message }}</p>
+    {% endfor %}
+
+    <p class="edit-empty" id="edit-empty">Links einen Nutzer antippen.<br>Neu gescannte Tokens stehen oben und sind als „ohne Name“ markiert.</p>
+
+    <form class="edit-form" id="edit-form" action="{% url 'cardedit' %}" method="post" hidden>
+      {% csrf_token %}
+      <input type="hidden" name="selected_card_id" id="selected-id">
+      <div>
+        <p class="edit-who" id="edit-who"></p>
+        <p class="edit-meta" id="edit-meta"></p>
+      </div>
+      <div>
+        <label class="field-label" for="name">Name</label>
+        <input class="input" type="text" name="name" id="name" maxlength="50" placeholder="Vor- und Nachname" autocomplete="off" required>
+      </div>
+      <div class="edit-actions">
+        <button type="submit" class="btn btn-primary">Speichern</button>
+        <button type="button" class="btn btn-danger-ghost" id="remove-btn" aria-label="Namen entfernen">Name entfernen</button>
+      </div>
+    </form>
+    <form id="remove-form" action="{% url 'card' %}" method="post" hidden>
+      {% csrf_token %}
+      <input type="hidden" name="idsearch" id="remove-id">
+      <input type="hidden" name="del" value="1">
+    </form>
+  </section>
+</div>
+{{ initial_users|json_script:"initial-users" }}
+{{ selected_id|json_script:"selected-id-json" }}
+{% endblock %}
 {% block js %}
 <script>
-  $(document).ready(function () {
-    function esc(s){ var d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
-    function renderManageRows(users){
-      var html='';
-      for(var i=0;i<users.length;i++){
-        var u=users[i];
-        var name = u.name ? u.name : '';
-        html+='<tr><td>'+esc(String(u.id))+'</td><td>'+esc(String(u.card_id))+'</td><td>'+esc(name)+'</td></tr>';
-      }
-      $('#manage').html(html);
-    }
-    var initialManage = (function(){ try { return JSON.parse(document.getElementById('initial-manage').textContent); } catch(e){ return null; } })();
-    if(initialManage && initialManage.length){ renderManageRows(initialManage); }
-    function loadManage(){
-      $.ajax({ url: "{% url 'manage1' %}", cache:false, headers:{'Cache-Control':'no-cache'} }).done(function (data) {
-        $('#manage').html(data);
-      });
-    }
-    // first poll after 2s to allow initial paint to settle, then every 10s
-    setTimeout(loadManage, 2000);
-    setInterval(loadManage, 10000);
+(function () {
+  'use strict';
+  var USERS_URL = "{% url 'manage1' %}";
+  var POLL_MS = 5000;
 
-    $('#inlineFormInputName2').on('change', function(){ $('#selected_card_id').val($(this).val()); });
+  var users = JSON.parse(document.getElementById('initial-users').textContent);
+  var selectedId = JSON.parse(document.getElementById('selected-id-json').textContent);
+  var lastRaw = null;
+
+  var listEl = document.getElementById('user-list');
+  var countEl = document.getElementById('user-count');
+  var filterEl = document.getElementById('filter');
+  var form = document.getElementById('edit-form');
+  var emptyEl = document.getElementById('edit-empty');
+  var whoEl = document.getElementById('edit-who');
+  var metaEl = document.getElementById('edit-meta');
+  var nameEl = document.getElementById('name');
+  var removeBtn = document.getElementById('remove-btn');
+
+  function byId(id) {
+    for (var i = 0; i < users.length; i++) if (users[i].id === id) return users[i];
+    return null;
+  }
+
+  function renderList() {
+    var q = filterEl.value.trim().toLowerCase();
+    var frag = document.createDocumentFragment();
+    var shown = 0;
+    users.forEach(function (u) {
+      if (q && (u.name || '').toLowerCase().indexOf(q) === -1 && String(u.card_id).indexOf(q) === -1) return;
+      shown++;
+      var li = document.createElement('li');
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'user-row';
+      b.dataset.id = u.id;
+      b.setAttribute('aria-pressed', u.id === selectedId ? 'true' : 'false');
+      var n = document.createElement('span');
+      n.className = 'user-row-name' + (u.name ? '' : ' is-unnamed');
+      n.textContent = u.name || 'ohne Name';
+      b.appendChild(n);
+      if (!u.name) {
+        var badge = document.createElement('span');
+        badge.className = 'badge';
+        badge.textContent = 'Neu';
+        b.appendChild(badge);
+      }
+      var c = document.createElement('span');
+      c.className = 'user-row-card';
+      c.textContent = '#' + u.card_id;
+      b.appendChild(c);
+      li.appendChild(b);
+      frag.appendChild(li);
+    });
+    if (!shown) {
+      var empty = document.createElement('li');
+      empty.className = 'list-empty';
+      empty.textContent = q ? 'Kein Treffer' : 'Noch keine Nutzer – Token scannen, um einen anzulegen';
+      frag.appendChild(empty);
+    }
+    listEl.textContent = '';
+    listEl.appendChild(frag);
+    countEl.textContent = users.length;
+  }
+
+  function showSelected(keepInput) {
+    var u = selectedId != null ? byId(selectedId) : null;
+    form.hidden = !u;
+    emptyEl.hidden = !!u;
+    if (!u) return;
+    document.getElementById('selected-id').value = u.id;
+    document.getElementById('remove-id').value = u.id;
+    whoEl.textContent = u.name || 'ohne Name';
+    metaEl.textContent = 'Karte ' + u.card_id + ' · ID ' + u.id;
+    if (!keepInput) nameEl.value = u.name || '';
+    removeBtn.disabled = !u.name;
+  }
+
+  listEl.addEventListener('click', function (e) {
+    var b = e.target.closest('.user-row');
+    if (!b) return;
+    selectedId = Number(b.dataset.id);
+    var rows = listEl.querySelectorAll('.user-row');
+    for (var i = 0; i < rows.length; i++) rows[i].setAttribute('aria-pressed', rows[i] === b ? 'true' : 'false');
+    showSelected(false);
+    var flashes = document.querySelectorAll('.flash');
+    for (var j = 0; j < flashes.length; j++) flashes[j].hidden = true;
   });
+
+  filterEl.addEventListener('input', renderList);
+
+  removeBtn.addEventListener('click', function () {
+    Kiosk.twoTap(removeBtn, 'Wirklich entfernen?', function () {
+      document.getElementById('remove-form').submit();
+    });
+  });
+
+  function poll() {
+    Kiosk.getJSON(USERS_URL, function (data, raw) {
+      if (raw === lastRaw) return;
+      var first = lastRaw === null;
+      lastRaw = raw;
+      if (first && JSON.stringify(data) === JSON.stringify(users)) return;
+      users = data;
+      renderList();
+      // don't clobber what the user is typing
+      showSelected(document.activeElement === nameEl);
+    });
+  }
+
+  renderList();
+  showSelected(false);
+  setInterval(poll, POLL_MS);
+})();
 </script>
 {% endblock %}

@@ -3,46 +3,34 @@
 <html lang="de">
 <head>
 	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, maximum-scale=1, user-scalable=no">
-	<meta name="theme-color" content="#0e1116">
-	<link rel="preload" href="{% static 'attendance/vendor/bootstrap.min.css' %}" as="style" fetchpriority="high">
-	<link rel="preload" href="{% static 'attendance/kiosk.css' %}" as="style" fetchpriority="high">
-	<link rel="stylesheet" href="{% static 'attendance/vendor/bootstrap.min.css' %}">
+	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+	<meta name="theme-color" content="#0f1217">
+	<link rel="icon" href="data:,">
 	<link rel="stylesheet" href="{% static 'attendance/kiosk.css' %}">
 	<link rel="stylesheet" href="{% static 'attendance/virtual-keyboard.css' %}">
 	{% block extra_head %}{% endblock %}
 	<title>{% block title %}Presency{% endblock %}</title>
 </head>
 <body>
-<nav class="navbar navbar-expand-md navbar-dark bg-dark" aria-label="Hauptnavigation">
-	<a class="navbar-brand" href="/home" aria-label="Presency Home">
-		<span class="brand-dot" aria-hidden="true"></span>Presency
-	</a>
-	<button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarSupportedContent"
-			aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Menü öffnen">
-		<span class="navbar-toggler-icon"></span>
-	</button>
-	<div class="collapse navbar-collapse" id="navbarSupportedContent">
-		<ul class="navbar-nav ml-auto">
-			<li class="nav-item{% if request.path == '/' or request.path == '/home' or request.path == '/home/' %} active{% endif %}">
-				<a class="nav-link" href="/home"{% if request.path == '/' or request.path == '/home' or request.path == '/home/' %} aria-current="page"{% endif %}>Home</a>
-			</li>
-			<li class="nav-item{% if request.path|slice:':7' == '/manage' %} active{% endif %}">
-				<a class="nav-link" href="/manage"{% if request.path|slice:':7' == '/manage' %} aria-current="page"{% endif %}>Nutzer verwalten</a>
-			</li>
-		</ul>
+{% with p=request.path %}
+<header class="app-header">
+	<a class="brand" href="/" aria-label="Presency – Startseite"><span class="brand-dot" aria-hidden="true"></span>Presency</a>
+	<div class="header-clock" aria-hidden="true">
+		<span class="clock-time" id="clock-time">--:--</span>
+		<span class="clock-date" id="clock-date"></span>
 	</div>
-</nav>
-<div class="kiosk-wake-hint" role="status" aria-live="polite">Berühren zum Aufwachen</div>
-<main class="kiosk-main">
+	<nav class="app-nav" aria-label="Hauptnavigation">
+		<a href="/"{% if p == '/' or p == '/home/' %} aria-current="page"{% endif %}>Anwesend</a>
+		<a href="/manage/"{% if p|slice:':7' == '/manage' %} aria-current="page"{% endif %}>Nutzer</a>
+	</nav>
+</header>
+{% endwith %}
+<main class="app-main">
 {% block body %}{% endblock %}
 </main>
-<script src="{% static 'attendance/vendor/jquery-3.3.1.min.js' %}"></script>
-<script src="{% static 'attendance/vendor/popper.min.js' %}"></script>
-<script src="{% static 'attendance/vendor/bootstrap.min.js' %}"></script>
+<div class="idle-overlay" role="status" aria-live="polite">Berühren zum Aufwachen</div>
 <script src="{% static 'attendance/kiosk.js' %}"></script>
 <script src="{% static 'attendance/virtual-keyboard.js' %}"></script>
-<script>$('.toast').toast('show')</script>
 {% block js %}{% endblock %}
 </body>
 </html>

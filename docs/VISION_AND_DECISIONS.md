@@ -1,5 +1,7 @@
 # Vision & Decisions
 
+> **Update 2026-12-12 — alarm mission moved out.** The alarm dashboard (`/alarm/`), the Divera kiosk switcher (`divera_kiosk.py`, `divera-kiosk.service`) and the Divera env file were removed from this repository; alarm display now runs in a separate application. Sections that describe C3 and the alarm tab below are historical. `BRIDGE_TOKEN` now lives in `rfid_project/deployment/rfid.env` (template `rfid.env.template`).
+
 ## C1. Higher goal and vision
 
 The higher goal is one Raspberry Pi at the fire station serving two missions at once, not a single-purpose attendance box. RFID attendance is the project's origin: the reader identifies members and records their presence. The Divera alarm-kiosk is the growth path built on top of the same hardware: the same Pi also drives a kiosk screen that shows the fire station's active alarms. Both missions are named and weighted equally, and this equal weighting is a locked user decision, not an evidence-derived conclusion README.md:1-14; rfid_project/divera_kiosk.py:1-22.

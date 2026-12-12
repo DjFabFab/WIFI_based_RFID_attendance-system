@@ -1,132 +1,127 @@
 {% extends 'attendance/basic.html' %}
 {% block title %}Anwesend — Presency{% endblock %}
 {% block body %}
-<div class="kiosk-page">
-  <div id="clock-header" class="kiosk-clock-hero" aria-live="off" aria-label="Aktuelle Uhrzeit">
-    <div id="clock-time" class="clock-time">--:--:--</div>
-    <div id="clock-date" class="clock-date"></div>
+<section class="home" aria-labelledby="home-title">
+  <div class="home-bar">
+    <span class="home-count" id="present-count">{{ initial_present|length }}</span>
+    <h1 class="home-count-label" id="home-title">anwesend</h1>
+    <span class="home-hint">Token ans Lesegerät halten: Kommen &amp; Gehen</span>
   </div>
+  <p class="status-line" id="status-line" role="status" hidden>Verbindung zum Server unterbrochen – Liste evtl. nicht aktuell</p>
 
-  <div id="empty-state" class="kiosk-empty-state" hidden>
-    <div class="empty-icon" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-    </div>
+  <div class="empty-state" id="empty-state"{% if initial_present %} hidden{% endif %}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4"/><circle cx="16" cy="11" r="2.5"/><path d="M7 11h5"/></svg>
     <p class="empty-title">Niemand anwesend</p>
-    <p class="empty-hint">Bitte Token vorhalten</p>
+    <p class="empty-hint">Token ans Lesegerät halten</p>
   </div>
 
-    <div class="kiosk-table-wrap" id="cards-wrap" hidden>
-        <div class="kiosk-table-header">
-          <h3 class="kiosk-table-title">Anwesend</h3>
-        </div>
-        <div class="kiosk-table-scroll">
-            <table class="table" id="cards-table" aria-label="Anwesenheitsliste">
-                <thead>
-                    <tr>
-                        <th class="col-name" title="Nutzername">Name</th>
-                        <th class="col-date" title="Anwesenheitsdatum (TT.MM.JJJJ)">Datum</th>
-                        <th class="col-delete" title="Eintrag löschen — zweistufige Bestätigung">Löschen</th>
-                    </tr>
-                </thead>
-                <tbody id="cards" class="cards"></tbody>
-            </table>
-        </div>
-    </div>
-</div>
-{{ initial_present_json|json_script:"initial-present" }}
+  <ul class="present-grid" id="present-list" aria-label="Anwesende Personen"{% if not initial_present %} hidden{% endif %}>
+    {% for e in initial_present %}
+    <li class="present-item" data-card="{{ e.card_id }}">
+      <span class="present-name">{{ e.name|default:e.card_id }}</span>
+      <span class="present-since">seit {{ e.since }}</span>
+      <button type="button" class="delete-btn" data-card="{{ e.card_id }}" aria-label="Eintrag von {{ e.name|default:e.card_id }} löschen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{{ initial_present|json_script:"initial-present" }}
 {% endblock %}
 {% block js %}
 <script>
-  $(document).ready(function () {
-    var PRESENT_URL = "{% url 'present' %}";
-    var PROCESS_URL = "{% url 'process' %}";
-    var INITIAL_PRESENT = (function(){ try { return JSON.parse(document.getElementById('initial-present').textContent); } catch(e){ return null; } })();
+(function () {
+  'use strict';
+  var PRESENT_URL = "{% url 'present' %}";
+  var DELETE_URL = "{% url 'present_delete' %}";
+  var CSRF = "{{ csrf_token }}";
+  var POLL_MS = 2000;          // tiny JSON; fast enough to feel live after a scan
+  var NEW_HIGHLIGHT_MS = 4000;
 
-    function updateClock() {
-      var now = new Date();
-      $('#clock-time').text(now.toLocaleTimeString('de-DE', { hour12: false }));
-      $('#clock-date').text(now.toLocaleDateString('de-DE', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }));
-    }
-    updateClock();
-    setInterval(updateClock, 1000);
+  var listEl = document.getElementById('present-list');
+  var emptyEl = document.getElementById('empty-state');
+  var countEl = document.getElementById('present-count');
+  var statusEl = document.getElementById('status-line');
+  var ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
-    function renderPresent(data) {
-      var rows = data || [];
-      var $cards = $('#cards').empty();
-      if (!rows.length) {
-        $('#empty-state').prop('hidden', false);
-        $('#cards-wrap').prop('hidden', true);
-        return;
-      }
-      $('#empty-state').prop('hidden', true);
-      $('#cards-wrap').prop('hidden', false);
-      $.each(rows, function (i, entry) {
-        var name = entry.name ? entry.name : (entry.card_id != null ? String(entry.card_id) : '');
-        var $tr = $('<tr>');
-        $('<td class="col-name">').text(name).appendTo($tr);
-        $('<td class="col-date">').text(entry.date).appendTo($tr);
-        var $td = $('<td class="col-delete">');
-        $('<button>').attr('type','button').attr('title','Löschen').attr('aria-label','Löschen: ' + name).addClass('btn btn-sm delete-btn').data('card', entry.card_id).append(trashSvg()).appendTo($td);
-        $td.appendTo($tr);
-        $tr.appendTo($cards);
-      });
-    }
-    function loadPresent() {
-      $.ajax({ url: PRESENT_URL, dataType: 'json', cache: false, headers: { 'Cache-Control': 'no-cache' } }).done(function (data) { renderPresent(data); });
-    }
-    if (INITIAL_PRESENT !== null) { renderPresent(INITIAL_PRESENT); }
-    else { loadPresent(); }
-    setInterval(loadPresent, 10000);
+  var lastRaw = JSON.stringify(JSON.parse(document.getElementById('initial-present').textContent));
+  var known = {};
+  var holdStatusUntil = 0;
+  JSON.parse(lastRaw).forEach(function (e) { known[e.card_id] = true; });
 
-    function trashSvg() {
-      var ns = 'http://www.w3.org/2000/svg';
-      var svg = document.createElementNS(ns, 'svg');
-      svg.setAttribute('viewBox','0 0 24 24'); svg.setAttribute('fill','none'); svg.setAttribute('stroke','currentColor');
-      svg.setAttribute('stroke-width','2.15'); svg.setAttribute('stroke-linecap','round'); svg.setAttribute('stroke-linejoin','round'); svg.setAttribute('aria-hidden','true');
-      var els = [
-        ['polyline','3 6 5 6 21 6'],
-        ['path',null,'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6'],
-        ['path',null,'M10 11v6'], ['path',null,'M14 11v6'],
-        ['path',null,'M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2']
-      ];
-      els.forEach(function(e){
-        var el = document.createElementNS(ns, e[0]);
-        if(e[1]) el.setAttribute('points', e[1]);
-        if(e[2]) el.setAttribute('d', e[2]);
-        svg.appendChild(el);
-      });
-      return svg;
-    }
+  function label(e) { return e.name ? e.name : String(e.card_id); }
 
-    function deleteEntry(cardId) {
-      $.ajax({ url: PROCESS_URL, data: { card_id: cardId, delete: 1 }, method: 'GET' })
-        .done(function(){ loadPresent(); })
-        .fail(function(){ alert('Löschen fehlgeschlagen'); });
-    }
-
-    var ARM_TIMEOUT_MS = 3000;
-    var armTimers = {};
-    function disarm(btn){
-      var $btn=$(btn);
-      $btn.removeClass('armed').html(trashSvg()).attr('aria-label','Löschen').attr('title','Löschen');
-      if(armTimers[$btn.data('card')]){ clearTimeout(armTimers[$btn.data('card')]); delete armTimers[$btn.data('card')]; }
-    }
-    function arm(btn){
-      var $btn=$(btn); var cardId=$btn.data('card');
-      disarm(btn);
-      $btn.addClass('armed').text('Sicher?').attr('aria-label','Sicher löschen?').attr('title','Erneut tippen zum Löschen');
-      armTimers[cardId]=setTimeout(function(){ disarm(btn); delete armTimers[cardId]; }, ARM_TIMEOUT_MS);
-    }
-    $(document).on('pointerdown touchstart', function(e){
-      var $btn=$(e.target).closest('.delete-btn');
-      if(!$btn.length){ $('.delete-btn.armed').each(function(){ disarm(this); }); }
+  function render(rows) {
+    var seen = {};
+    var frag = document.createDocumentFragment();
+    rows.forEach(function (e) {
+      seen[e.card_id] = true;
+      var li = document.createElement('li');
+      li.className = 'present-item' + (known[e.card_id] ? '' : ' is-new');
+      li.dataset.card = e.card_id;
+      var name = document.createElement('span');
+      name.className = 'present-name';
+      name.textContent = label(e);
+      var since = document.createElement('span');
+      since.className = 'present-since';
+      since.textContent = e.since ? 'seit ' + e.since : '';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'delete-btn';
+      btn.dataset.card = e.card_id;
+      btn.setAttribute('aria-label', 'Eintrag von ' + label(e) + ' löschen');
+      btn.innerHTML = ICON;
+      li.appendChild(name); li.appendChild(since); li.appendChild(btn);
+      frag.appendChild(li);
     });
-    $(document).on('click', '.delete-btn', function(e){
-      e.stopPropagation();
-      var $btn=$(this);
-      if($btn.hasClass('armed')){ var cardId=$btn.data('card'); disarm(this); deleteEntry(cardId); }
-      else arm(this);
+    Kiosk.disarm();
+    listEl.textContent = '';
+    listEl.appendChild(frag);
+    var hasNew = rows.some(function (e) { return !known[e.card_id]; });
+    known = seen;
+    if (hasNew && window.kioskWake) window.kioskWake();   // show the scan confirmation
+    countEl.textContent = rows.length;
+    listEl.hidden = rows.length === 0;
+    emptyEl.hidden = rows.length !== 0;
+    setTimeout(function () {
+      var fresh = listEl.querySelectorAll('.is-new');
+      for (var i = 0; i < fresh.length; i++) fresh[i].classList.remove('is-new');
+    }, NEW_HIGHLIGHT_MS);
+  }
+
+  function poll() {
+    Kiosk.getJSON(PRESENT_URL, function (rows, raw) {
+      if (Date.now() > holdStatusUntil) statusEl.hidden = true;
+      if (raw === lastRaw) return;       // nothing changed: skip DOM work
+      lastRaw = raw;
+      render(rows);
+    }, function () {
+      statusEl.textContent = 'Verbindung zum Server unterbrochen – Liste evtl. nicht aktuell';
+      statusEl.hidden = false;
+    });
+  }
+  setInterval(poll, POLL_MS);
+
+  listEl.addEventListener('click', function (ev) {
+    var btn = ev.target.closest('.delete-btn');
+    if (!btn) return;
+    Kiosk.twoTap(btn, 'Löschen?', function () {
+      btn.disabled = true;
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', DELETE_URL);
+      xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+      xhr.setRequestHeader('X-CSRFToken', CSRF);
+      xhr.onloadend = function () {
+        if (xhr.status !== 200 && xhr.status !== 404) {
+          btn.disabled = false;
+          statusEl.textContent = 'Löschen fehlgeschlagen – bitte erneut versuchen';
+          statusEl.hidden = false;
+          holdStatusUntil = Date.now() + 5000;
+        }
+        poll();
+      };
+      xhr.send('card_id=' + encodeURIComponent(btn.dataset.card));
     });
   });
+})();
 </script>
 {% endblock %}
