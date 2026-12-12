@@ -11,7 +11,9 @@ attendance entries:
 
 Only transitions trigger anything, never a steady state: a member whose status
 has said "Gerätehaus" for days is not checked in, the first sync only records
-a baseline, and changes dated before today are ignored. RFID stays
+a baseline, and check-ins dated before today are ignored. A check-out from an
+earlier day (midnight, sync downtime) still closes an entry that began before
+it. RFID stays
 authoritative: after an RFID check-out an unchanged Divera status does nothing.
 
 Payload shape (verified against the live API)::
@@ -28,6 +30,7 @@ import requests
 from django.db import transaction
 from django.utils import timezone
 
+from .entries import open_logs
 from .models import DiveraMember, Log, Student
 
 log = logging.getLogger(__name__)
@@ -139,17 +142,16 @@ def decide(prev, cur, present_ids, today):
         return None
     if c_status == p_status and c_ts == p_ts:
         return None                         # nothing happened
-    if local_dt(c_ts).date() != today:
-        return None                         # stale change
     if c_status in present_ids:
-        return "checkin"                    # also re-set of the same status
+        # also re-set of the same status; a stale one must not check in
+        return "checkin" if local_dt(c_ts).date() == today else None
     if p_status in present_ids:
         return "checkout"
     return None
 
 
 def _checkin(student, when):
-    if Log.objects.filter(card_id=student.card_id, time_out__isnull=True, date=when.date()).exists():
+    if open_logs().filter(card_id=student.card_id).exists():
         return False
     name = student.name if student.name and str(student.name).strip() else str(student.card_id)
     Log.objects.create(ida=student.id, card_id=student.card_id, name=name,
@@ -158,9 +160,12 @@ def _checkin(student, when):
 
 
 def _checkout(student, when):
-    open_log = Log.objects.filter(card_id=student.card_id, time_out__isnull=True).order_by('-id').first()
+    open_log = open_logs().filter(card_id=student.card_id).order_by('-id').first()
     if open_log is None:
         return False
+    started = datetime.datetime.combine(open_log.date, open_log.time_in)
+    if when.date() < timezone.localdate() and started > when.replace(tzinfo=None):
+        return False                        # entry is newer than this old check-out
     out = when.time().replace(microsecond=0)
     if open_log.date == when.date() and open_log.time_in and out < open_log.time_in:
         out = timezone.localtime().time().replace(microsecond=0)

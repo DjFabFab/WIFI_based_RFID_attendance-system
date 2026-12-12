@@ -18,10 +18,26 @@ def get_backoff_delay(attempt):
     return min(2 ** (attempt - 1), 30)
 
 
-# A raw UID is 1-16 hex chars, optionally hyphen-separated (e.g. "74-10-37-94").
+# A UID line is 4, 7 or 10 (ISO14443A) hyphen-separated hex bytes (e.g. "74-10-37-94").
 # Anything else on the serial line is bootloader/serial noise that must be
-# skipped instead of forwarded (it would otherwise get a permanent 400).
-UID_LINE_RE = re.compile(r"^[0-9A-Fa-f-]+$")
+# skipped: a looser match would register fragments as new cards.
+UID_LINE_RE = re.compile(r"^[0-9A-Fa-f]{2}(-[0-9A-Fa-f]{2}){3}((-[0-9A-Fa-f]{2}){3}){0,2}$")
+
+# Far longer than any UID line; a buffer beyond this without newline is noise.
+MAX_LINE_BYTES = 256
+
+
+def split_line(buffer, chunk):
+    """Collect serial chunks until a newline; return (line or None, buffer).
+
+    readline() returns a partial line when its timeout expires mid-transmission.
+    """
+    buffer += chunk
+    if buffer.endswith(b"\n"):
+        return buffer.decode('utf-8', errors='ignore').strip(), b""
+    if len(buffer) > MAX_LINE_BYTES:
+        return None, b""
+    return None, buffer
 
 # Max HTTP attempts per line before it is dropped. Backoff (1+2+4+8+16s = 31s)
 # covers a brief server restart; after that the line is discarded so the
@@ -129,13 +145,10 @@ def main():
             serial_attempt = 0
             logger.info(f"Connected to {port}")
 
+            buffer = b""
             while True:
                 try:
-                    raw = ser.readline()
-                    if not raw:
-                        continue
-
-                    line = raw.decode('utf-8', errors='ignore').strip()
+                    line, buffer = split_line(buffer, ser.readline())
                     if not line:
                         continue
 
@@ -143,7 +156,7 @@ def main():
                     # garbage etc.) -- forwarding it would only get a
                     # permanent 400 from Django.
                     if not UID_LINE_RE.match(line):
-                        logger.debug("Skipping non-UID serial line: %r", line)
+                        logger.warning("Skipping non-UID serial line: %r", line)
                         continue
 
                     forward_uid(args.api, line, token=token)

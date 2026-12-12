@@ -1,5 +1,5 @@
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timedelta
 from unittest.mock import MagicMock, Mock, patch
 
 from django.test import client as django_test_client
@@ -18,14 +18,14 @@ class PreprocessUidTests(TestCase):
         self.assertEqual(preprocess_uid("12-34-56-78"), 305419896)
 
     def test_rightmost_16_truncation(self):
-        # 24 hex chars -> keep rightmost 16; value stays below the 999999999999 cap
+        # 24 hex chars -> keep rightmost 16; value fits in 63 bits
         long_uid = "FFFFFFFFFFFF0000000000001234"
         expected = int("0000000000001234", 16)  # 4660
         self.assertEqual(preprocess_uid(long_uid), expected)
 
     def test_rightmost_16_truncation_with_dashes(self):
         # Hyphens are stripped before the rightmost-16 truncation applies.
-        # 28 hex chars -> rightmost 16; value stays below the 999999999999 cap.
+        # 28 hex chars -> rightmost 16; value fits in 63 bits.
         long_dashed = "AB-CD-EF-01-23-45-00-00-00-00-00-00-12-34"
         expected = int("0000000000001234", 16)  # 4660
         self.assertEqual(preprocess_uid(long_dashed), expected)
@@ -33,8 +33,14 @@ class PreprocessUidTests(TestCase):
     def test_odd_length_padding(self):
         self.assertEqual(preprocess_uid("123"), int("0123", 16))
 
-    def test_cap_at_999999999999(self):
-        self.assertEqual(preprocess_uid("DEADBEEFCAFE1234"), 999999999999)
+    def test_7_byte_uids_stay_distinct(self):
+        a = preprocess_uid("04-A2-2B-3C-4D-5E-80")
+        b = preprocess_uid("04-B3-2B-3C-4D-5E-80")
+        self.assertEqual(a, 0x04A22B3C4D5E80)
+        self.assertNotEqual(a, b)
+
+    def test_8_bytes_fit_signed_64_bit(self):
+        self.assertEqual(preprocess_uid("FF" * 8), 2**63 - 1)
 
     def test_non_hex_raises(self):
         with self.assertRaises(ValueError):
@@ -147,19 +153,15 @@ class PresentEndpointTests(TestCase):
         entry = data[0]
         self.assertEqual(set(entry.keys()), {"name", "card_id", "date", "since", "source"})
         self.assertEqual(entry["name"], "Alice")
-        self.assertEqual(entry["card_id"], 1234)
+        self.assertEqual(entry["card_id"], "1234")
         self.assertEqual(entry["date"], datetime.now().strftime("%d.%m.%Y"))
 
-    def test_closed_and_yesterday_logs_are_excluded(self):
+    def test_closed_logs_are_excluded(self):
         student = Student.objects.create(card_id=5678, name="Bob")
         # Closed log today: time_out is set -> must not appear
         Log.objects.create(ida=student.id, card_id=student.card_id, name=student.name,
                            date=datetime.now(), time_in=datetime.now(),
                            time_out=datetime.now(), status="")
-        # Open log yesterday: right date window but wrong day -> must not appear
-        Log.objects.create(ida=student.id, card_id=student.card_id, name=student.name,
-                           date=datetime.now() - timedelta(days=1),
-                           time_in=datetime.now() - timedelta(days=1), status="")
         resp = self.client.get("/present/")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json(), [])
@@ -237,6 +239,25 @@ class ForwardUidTests(TestCase):
         self.assertEqual(get.call_count, 2)
 
 
+class SerialLineTests(TestCase):
+    def test_partial_line_is_held_until_newline(self):
+        line, buf = rfid_serial_bridge.split_line(b"", b"74-10-")
+        self.assertIsNone(line)
+        line, buf = rfid_serial_bridge.split_line(buf, b"37-94\n")
+        self.assertEqual((line, buf), ("74-10-37-94", b""))
+
+    def test_endless_noise_is_discarded(self):
+        self.assertEqual(rfid_serial_bridge.split_line(b"", b"x" * 300), (None, b""))
+
+    def test_only_whole_uids_match(self):
+        regex = rfid_serial_bridge.UID_LINE_RE
+        for good in ("74-10-37-94", "04-A2-2B-3C-4D-5E-80", "88-04-A2-2B-3C-4D-5E-6F-70-81"):
+            self.assertTrue(regex.match(good), good)
+        for bad in ("74-10", "37-94", "-", "A", "xx74-10-37-94", "74103794",
+                    "04-A2-2B-3C-4D", "04-A2-2B-3C-4D-5E"):
+            self.assertFalse(regex.match(bad), bad)
+
+
 class AlarmRemovedTests(TestCase):
     """The alarm dashboard moved to a separate application."""
 
@@ -287,7 +308,7 @@ class KioskUiTests(TestCase):
 
     def test_users_json(self):
         data = self.client.get("/aujnjmciejidwwwenixasi/").json()
-        self.assertEqual(data, [{"id": self.s.id, "card_id": 4711, "name": "Anna", "divera_user_id": None}])
+        self.assertEqual(data, [{"id": self.s.id, "card_id": "4711", "name": "Anna", "divera_user_id": None}])
 
     def test_edit_renames_and_syncs_open_log(self):
         resp = self.client.post("/cardedit/", {"selected_card_id": self.s.id, "name": "  Anna B. "})
@@ -435,6 +456,21 @@ class DiveraSyncTests(TestCase):
         divera.sync_once(self.cfg, _payload({7: (GH, self.now - 300)}))
         self.assertFalse(self.open_logs().exists())
 
+    def _yesterdays_checkout(self, entry_hours_ago):
+        start = datetime.now() - timedelta(hours=entry_hours_ago)
+        Log.objects.create(ida=self.s.id, card_id=4242, name="Anna", date=start.date(),
+                           time_in=start.time(), status="divera")
+        DiveraMember.objects.create(id=7, name="Anna", status_id=GH, status_ts=self.now - 40 * 3600)
+        return divera.sync_once(self.cfg, _payload({7: (AWAY, self.now - 26 * 3600)}))
+
+    def test_missed_checkout_from_earlier_day_closes_entry(self):
+        self.assertEqual(self._yesterdays_checkout(30)["checkout"], 1)
+        self.assertFalse(self.open_logs().exists())
+
+    def test_old_checkout_keeps_newer_entry(self):
+        self.assertEqual(self._yesterdays_checkout(1)["checkout"], 0)
+        self.assertTrue(self.open_logs().exists())
+
     def test_unmapped_member_ignored(self):
         divera.sync_once(self.cfg, _payload({9: (AWAY, self.now - 600)}))
         divera.sync_once(self.cfg, _payload({9: (GH, self.now)}))
@@ -490,3 +526,61 @@ class DiveraManageTests(TestCase):
         self.b.refresh_from_db()
         self.assertIsNone(self.b.divera_user_id)
         self.assertContains(c.get("/manage/"), "bereits Anna Becker zugeordnet")
+
+
+class OpenEntryTests(TestCase):
+    """Entries stay open across days until the 48 h fallback."""
+
+    def setUp(self):
+        self.s = Student.objects.create(card_id=4711, name="Anna")
+
+    def _open(self, hours_ago, card_id=4711):
+        start = datetime.now() - timedelta(hours=hours_ago)
+        return Log.objects.create(ida=self.s.id, card_id=card_id, name="Anna",
+                                  date=start.date(), time_in=start.time(), status="rfid")
+
+    def test_earlier_day_shows_date_instead_of_time(self):
+        log = self._open(30)
+        entry = self.client.get("/present/").json()[0]
+        self.assertEqual(entry["since"], log.date.strftime("%d.%m."))
+
+    def test_scan_closes_entry_of_earlier_day(self):
+        log = self._open(30)
+        self.assertEqual(self.client.get("/process/?card_id=4711").content, b"logout")
+        log.refresh_from_db()
+        self.assertIsNotNone(log.time_out)
+        self.assertEqual(Log.objects.count(), 1)
+
+    def test_delete_entry_of_earlier_day(self):
+        self._open(30)
+        resp = self.client.post("/present/delete/", {"card_id": "4711"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(Log.objects.exists())
+
+    def test_expired_entry_is_closed_and_marked(self):
+        log = self._open(49)
+        self.assertEqual(self.client.get("/present/").json(), [])
+        log.refresh_from_db()
+        self.assertEqual(log.time_out, log.time_in)
+        self.assertEqual(log.status, "rfid-auto")
+
+    def test_scan_after_expiry_checks_in(self):
+        self._open(49)
+        self.assertEqual(self.client.get("/process/?card_id=4711").content, b"auth")
+
+    def test_divera_does_not_duplicate_entry_of_earlier_day(self):
+        self._open(30)
+        self.assertFalse(divera._checkin(self.s, dj_tz.localtime()))
+
+    def test_large_card_id_survives_the_browser(self):
+        big = 2**53 + 1
+        self._open(1, card_id=big)
+        entry = self.client.get("/present/").json()[0]
+        self.assertEqual(entry["card_id"], str(big))
+        resp = self.client.post("/present/delete/", {"card_id": entry["card_id"]})
+        self.assertEqual(resp.status_code, 200)
+
+    def test_out_of_range_card_id_is_rejected(self):
+        for query in ("card_id=99999999999999999999", "card_id=-1",
+                      "card_id=99999999999999999999&delete=1"):
+            self.assertEqual(self.client.get("/process/?" + query).status_code, 400, query)

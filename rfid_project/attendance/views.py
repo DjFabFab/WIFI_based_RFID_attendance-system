@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.conf import settings
 from .models import Student, Log, DiveraMember
 from .uid_utils import preprocess_uid
+from .entries import open_logs
 import datetime
 import hmac
 import json
@@ -20,22 +21,25 @@ def _no_store(resp):
 
 
 def _present_entries():
-	"""Today's open attendance entries, newest first (shared by page + poll)."""
-	logs = Log.objects.filter(
-		date=datetime.date.today(), time_out__isnull=True
-	).order_by('-id').only("name", "card_id", "date", "time_in", "status")
+	"""Open attendance entries, newest first (shared by page + poll).
+
+	card_id is a string: JavaScript rounds numbers above 2^53.
+	"""
+	today = datetime.date.today()
+	logs = open_logs().order_by('-id').only("name", "card_id", "date", "time_in", "status")
 	return [{
 		'name': log.name,
-		'card_id': log.card_id,
+		'card_id': str(log.card_id),
 		'date': log.date.strftime('%d.%m.%Y'),
-		'since': log.time_in.strftime('%H:%M') if log.time_in else '',
+		# Entries from an earlier day show the date instead of the time.
+		'since': log.time_in.strftime('%H:%M') if log.date == today else log.date.strftime('%d.%m.'),
 		'source': 'divera' if log.status == 'divera' else 'rfid',
 	} for log in logs]
 
 
 def _user_entries():
 	users = Student.objects.order_by('-id').only("id", "card_id", "name", "divera_user_id")
-	return [{'id': u.id, 'card_id': u.card_id, 'name': u.name or '', 'divera_user_id': u.divera_user_id} for u in users]
+	return [{'id': u.id, 'card_id': str(u.card_id), 'name': u.name or '', 'divera_user_id': u.divera_user_id} for u in users]
 
 
 def index(request):
@@ -76,10 +80,10 @@ def process(request):
 			cid = int(card)
 		except (ValueError, TypeError):
 			return HttpResponse('invalid card id')
-		# find the most recent open Log for this card dated today
-		open_log = Log.objects.filter(
-			card_id=cid, time_out__isnull=True,
-			date=datetime.date.today()).order_by('-time_in').first()
+		if not 0 <= cid < 2**63:
+			return HttpResponse('invalid card id', status=400)
+		# find the most recent open Log for this card
+		open_log = open_logs().filter(card_id=cid).order_by('-id').first()
 		if open_log:
 			open_log.delete()
 			return HttpResponse('deleted')
@@ -90,6 +94,8 @@ def process(request):
 	try:
 		card = int(card)
 	except (TypeError, ValueError):
+		return HttpResponse('invalid card id', status=400)
+	if not 0 <= card < 2**63:
 		return HttpResponse('invalid card id', status=400)
 	user = Student.objects.filter(card_id=card).first()
 	if user:
@@ -102,11 +108,8 @@ def process(request):
 
 def attend(user):
 	display_name = user.name if user.name and str(user.name).strip() else str(user.card_id)
-	open_log = Log.objects.filter(
-		card_id=user.card_id, time_out__isnull=True).order_by('id').first()
-	if open_log:
-		open_log.time_out = datetime.datetime.now()
-		open_log.save()
+	# A scan closes every open entry of this card, also one from yesterday.
+	if open_logs().filter(card_id=user.card_id).update(time_out=datetime.datetime.now().time()):
 		return 'logout'
 	new_log = Log(ida=user.id, card_id=user.card_id, name=display_name, date=datetime.datetime.now(),
 			  time_in=datetime.datetime.now(), status='rfid')
@@ -194,7 +197,7 @@ def edit(request):
 
 
 def present_delete(request):
-	"""Delete today's open entry for a card (UI 'Löschen' on the home page).
+	"""Delete the open entry for a card (UI 'Löschen' on the home page).
 
 	Separate from /process/ because that endpoint requires the bridge token;
 	this one is a CSRF-protected POST from the kiosk page itself.
@@ -205,9 +208,7 @@ def present_delete(request):
 		cid = int(request.POST.get('card_id', ''))
 	except (TypeError, ValueError):
 		return HttpResponse('invalid card id', status=400)
-	open_log = Log.objects.filter(
-		card_id=cid, time_out__isnull=True,
-		date=datetime.date.today()).order_by('-time_in').first()
+	open_log = open_logs().filter(card_id=cid).order_by('-id').first()
 	if open_log is None:
 		return HttpResponse('no open entry', status=404)
 	open_log.delete()

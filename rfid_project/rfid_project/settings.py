@@ -143,3 +143,6 @@ WHITENOISE_MAX_AGE = 31536000
 WHITENOISE_USE_FINDERS = True
 WHITENOISE_AUTOREFRESH = True
 WHITENOISE_MANIFEST_STRICT = False
+
+# Fallback check-out for entries nobody closed by token or Divera.
+AUTO_LOGOUT_HOURS = 48

@@ -22,6 +22,12 @@ productive quickly.
     `/cardedit/`, name removal via POST `/cardselect/`). The home page deletes
     an entry via CSRF-protected POST `/present/delete/` (not `/process/`,
     which needs the bridge token).
+  - Open entries stay present across midnight until token scan, Divera or the
+    delete button close them; `attendance/entries.py` closes them as fallback
+    after `AUTO_LOGOUT_HOURS` (48, status suffix `-auto`, `time_out=time_in`
+    because `Log` has no check-out date). Query open entries via `open_logs()`.
+    Entries from earlier days show the date instead of the time.
+  - `card_id` goes to the browser as a string (JS rounds above 2^53).
   - Alarm display is NOT part of this project anymore: it runs in a separate
     application. Do not re-add `/alarm/` or a Divera tab switcher here.
   - Divera status sync (read-only, attendance only): `attendance/divera.py` +

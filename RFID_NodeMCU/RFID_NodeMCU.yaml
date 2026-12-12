@@ -6,6 +6,7 @@
 substitutions:
   name: nfc-reader
   friendly_name: nfc-reader
+  rescan_block_ms: "5000"
 
 esphome:
   name: ${name}
@@ -25,6 +26,14 @@ esphome:
 esp8266:
   board: d1_mini
 
+# Last UID and when it was last on the reader, for the rescan block.
+globals:
+- id: last_uid
+  type: std::string
+- id: last_seen
+  type: uint32_t
+  initial_value: "0"
+
 uart:
   id: uart_bus
   baud_rate: 115200
@@ -42,19 +51,44 @@ i2c:
 
 pn532_i2c:
   id: pn532_board
+  # The PN532 only listens for ~100 ms after each poll. With the default of
+  # 1s, short taps are missed (no beep, no UID).
+  update_interval: 200ms
   on_tag:
     then:
-    - light.turn_on:
-        id: activity_led
-        brightness: 100%
-        red: 0%
-        green: 100%
-        blue: 0%
-        flash_length: 500ms
-    - rtttl.play: "beep:d=8,o=6,b=100:b5"
+    # A token at the edge of the field is re-detected as "new" over and over,
+    # and every UID sent toggles check-in/check-out. Ignore the same UID until
+    # it has not been seen for ${rescan_block_ms} ms.
+    - if:
+        condition:
+          lambda: |-
+            const uint32_t now = millis();
+            const bool repeat = x == id(last_uid) && now - id(last_seen) < ${rescan_block_ms};
+            id(last_uid) = x;
+            id(last_seen) = now;
+            return !repeat;
+        then:
+        - lambda: |-
+            // The leading newline separates the UID from boot ROM garbage
+            // that is still pending on the line after a reset.
+            id(uart_bus).write_str("\n");
+            id(uart_bus).write_str(x.c_str());
+            id(uart_bus).write_str("\n");
+        - light.turn_on:
+            id: activity_led
+            brightness: 100%
+            red: 0%
+            green: 100%
+            blue: 0%
+            flash_length: 500ms
+        - rtttl.play: "beep:d=8,o=6,b=100:b5"
+  # on_tag does not repeat while a token stays on the reader, so the block is
+  # counted from the moment it disappears (removal or a single failed read).
+  on_tag_removed:
+    then:
     - lambda: |-
-        id(uart_bus).write_str(x.c_str());
-        id(uart_bus).write_str("\n");
+        if (x == id(last_uid))
+          id(last_seen) = millis();
 
 # Define the buzzer output
 output:
