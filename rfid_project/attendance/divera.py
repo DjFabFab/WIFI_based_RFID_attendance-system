@@ -32,13 +32,15 @@ from django.db import transaction
 from django.utils import timezone
 
 from .entries import close_unknown, open_logs
-from .models import DiveraMember, Log, Student
+from .models import DiveraMember, IntegrationCache, Log, Student
 
 log = logging.getLogger(__name__)
 
 DEFAULT_API_URL = "https://app.divera247.com/api/v2/pull/all"
 DEFAULT_PRESENT_STATUS_IDS = "78650"
-DEFAULT_POLL_SECONDS = 30
+DEFAULT_POLL_SECONDS = 15
+ALARM_CACHE_KEY = "divera_alarm"
+ALARM_STALE_SECONDS = 180      # cache older than this (sync down) shows no alarm
 SOURCE = "divera"
 
 
@@ -208,3 +210,55 @@ def sync_once(cfg, payload, today=None):
                 row.save()
         DiveraMember.objects.exclude(id__in=list(members)).delete()
     return stats
+
+
+# ------------------------------------------------------------- alarm ---
+def _alarm_ts(item):
+    for key in ("date", "ts_create", "ts_publish", "ts"):
+        v = item.get(key)
+        if isinstance(v, (int, float)) and v > 0:
+            return int(v)
+    return None
+
+
+def parse_active_alarm(payload):
+    """Newest open alarm as ``{"id", "title", "address", "ts"}`` or None.
+
+    ``data.alarm.items`` may be a list or a dict keyed by id; an alarm is open
+    while ``closed`` is falsy (and it isn't ``deleted``). Never raises.
+    """
+    data = payload.get("data") if isinstance(payload, dict) else None
+    alarm = data.get("alarm") if isinstance(data, dict) else None
+    items = alarm.get("items") if isinstance(alarm, dict) else None
+    if isinstance(items, dict):
+        items = list(items.values())
+    if not isinstance(items, list):
+        return None
+    open_items = [a for a in items if isinstance(a, dict) and not a.get("closed") and not a.get("deleted")]
+    if not open_items:
+        return None
+    newest = max(open_items, key=lambda a: (_alarm_ts(a) or 0, a.get("id") if isinstance(a.get("id"), int) else 0))
+    title = newest.get("title") or newest.get("text") or "Alarm"
+    return {
+        "id": newest.get("id"),
+        "title": str(title).strip()[:120],
+        "address": str(newest.get("address") or "").strip()[:160],
+        "ts": _alarm_ts(newest),
+    }
+
+
+def cache_alarm(payload):
+    """Store the active alarm (or None) for the kiosk banner."""
+    IntegrationCache.objects.update_or_create(
+        key=ALARM_CACHE_KEY,
+        defaults={"payload": {"alarm": parse_active_alarm(payload)}, "fetched_at": timezone.now()})
+
+
+def cached_alarm(now=None):
+    row = IntegrationCache.objects.filter(key=ALARM_CACHE_KEY).first()
+    if row is None or not isinstance(row.payload, dict):
+        return None
+    if ((now or timezone.now()) - row.fetched_at).total_seconds() > ALARM_STALE_SECONDS:
+        return None
+    alarm = row.payload.get("alarm")
+    return alarm if isinstance(alarm, dict) else None

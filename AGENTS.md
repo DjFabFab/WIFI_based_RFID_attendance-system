@@ -31,7 +31,12 @@ productive quickly.
     Entries from earlier days show the date instead of the time.
   - `card_id` goes to the browser as a string (JS rounds above 2^53).
   - Alarm display is NOT part of this project anymore: it runs in a separate
-    application. Do not re-add `/alarm/` or a Divera tab switcher here.
+    application. Do not re-add `/alarm/` or a Divera tab switcher here. The
+    only alarm UI here is the home banner: `divera_sync` caches the newest
+    open alarm (`IntegrationCache` "divera_alarm", ignored when older than
+    180 s) and `GET /termin/` (`views_integrations.banner_data`) returns it
+    instead of the Termin (red bar: keyword, "seit HH:MM", address; wakes
+    the screen). Termine show the start time only, never the end.
   - Divera status sync (read-only, attendance only): `attendance/divera.py` +
     `manage.py divera_sync` (systemd `divera-sync.service`) polls
     `/api/v2/pull/all` with a personal access key (`DIVERA_ACCESS_KEY` in
@@ -45,7 +50,7 @@ productive quickly.
   - Termine + LG-Verwaltung (`attendance/termine.py`, `attendance/verwaltung.py`,
     worker `manage.py verwaltung_sync` / `verwaltung-sync.service`):
     public Termine (`lg-voerde.de/termine-api.php`) are cached in
-    `IntegrationCache` every 10 min; kiosk line via `GET /termin/`. Active
+    `IntegrationCache` every 10 min; kiosk banner via `GET /termin/`. Active
     window = start-1h..end (missing end = start+2h); titles with
     `TERMINE_EXCLUDE_KEYWORDS` don't count. A new `Log` (rfid OR divera) while
     exactly one counting Termin is active queues a `VerwaltungBooking` (Log

@@ -92,6 +92,25 @@ button { cursor: pointer; }
   background: var(--accent);
 }
 
+.header-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .4rem;
+  padding: .2rem .8rem;
+  border-radius: 999px;
+  background: rgba(61, 220, 132, .14);
+  color: var(--text-soft);
+  font-size: 1rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.header-count b {
+  color: var(--text);
+  font-size: 1.35rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
 .header-clock {
   margin-left: auto;
   display: flex;
@@ -210,6 +229,27 @@ button { cursor: pointer; }
   color: #a9c8ff;
 }
 .termin-bar.is-now .termin-pill { background: rgba(61, 220, 132, .18); color: var(--success); }
+/* Divera alarm replaces the Termin: solid red, static (no blinking) */
+.termin-bar.is-alarm { background: #4a1414; }
+.termin-bar.is-alarm .termin-pill { background: var(--danger); color: #230707; }
+/* two lines: keyword (may wrap) and "seit HH:MM · full address" */
+.termin-bar.is-alarm { flex-wrap: wrap; row-gap: .15rem; padding: .5rem .9rem .55rem .5rem; }
+.termin-bar.is-alarm .termin-title {
+  flex: 1 1 0;
+  font-size: 1.25rem;
+  white-space: normal;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.termin-bar.is-alarm .termin-meta {
+  flex: 1 0 100%;
+  padding-left: .4rem;
+  color: #ffd0d0;
+  font-size: 1rem;
+  white-space: normal;
+}
 .termin-title {
   flex: 1 1 auto;
   min-width: 0;
@@ -229,21 +269,6 @@ button { cursor: pointer; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
-.home-bar {
-  display: flex;
-  align-items: baseline;
-  gap: .6rem;
-  padding: 0 .2rem;
-}
-.home-count {
-  font-size: 2.6rem;
-  font-weight: 800;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.home-count-label { font-size: 1.1rem; font-weight: 600; color: var(--text-soft); }
-.home-hint { margin-left: auto; font-size: .95rem; color: var(--text-mute); white-space: nowrap; }
 
 .present-list {
   list-style: none;
@@ -383,6 +408,7 @@ button { cursor: pointer; }
 }
 .legend .src { flex-basis: 16px; }
 .legend .src:not(:first-child) { margin-left: .6rem; }
+.legend-hint { margin-left: auto; }
 
 .status-line {
   font-size: .9rem;
@@ -538,7 +564,7 @@ select.input option { background: var(--surface); color: var(--text); }
 @media (max-width: 700px) {
   .header-clock .clock-date { display: none; }
   .present-list { grid-template-columns: 1fr; }
-  .home-hint, .termin-meta { display: none; }
+  .legend-hint, .termin-meta { display: none; }
   .manage { grid-template-columns: 1fr; height: auto; overflow: visible; }
   .app-main { height: auto; overflow: visible; }
   .user-list { max-height: 50vh; }

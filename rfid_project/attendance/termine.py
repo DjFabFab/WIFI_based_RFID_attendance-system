@@ -149,10 +149,10 @@ def display(events, now):
         label = 'Heute' if timezone.localtime(e['start']).date() == now_local.date() else 'Nächster Termin'
     else:
         return None
-    s, t = timezone.localtime(e['start']), timezone.localtime(e['end'])
-    when = '%s–%s' % (s.strftime('%H:%M'), t.strftime('%H:%M'))
+    s = timezone.localtime(e['start'])
+    when = s.strftime('%H:%M')          # end times are not shown on the kiosk
     if label == 'Nächster Termin':
         when = '%s %s %s' % (WEEKDAYS[s.weekday()], s.strftime('%d.%m.'), when)
     parts = [when, e['title']] + ([e['location']] if e['location'] else [])
-    return {'label': label, 'text': ' · '.join(parts), 'title': e['title'],
+    return {'kind': 'termin', 'label': label, 'text': ' · '.join(parts), 'title': e['title'],
             'when': when, 'place': e['location'], 'now': label == 'Jetzt'}

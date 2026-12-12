@@ -36,6 +36,10 @@ class Command(BaseCommand):
             payload = divera.fetch(cfg)
             if payload is not None:
                 try:
+                    divera.cache_alarm(payload)      # kiosk banner
+                except Exception:
+                    log.exception("Divera alarm cache failed")
+                try:
                     stats = divera.sync_once(cfg, payload)
                     if stats["checkin"] or stats["checkout"] or opts["once"]:
                         self.stdout.write("Divera sync: %s" % stats)

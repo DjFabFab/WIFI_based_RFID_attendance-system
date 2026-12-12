@@ -69,10 +69,11 @@ class TermineRulesTests(TestCase):
         self.assertEqual(d['label'], 'Jetzt')
         d = termine.display(self.events, self.at(2026, 12, 18, 9))
         self.assertEqual(d['label'], 'Heute')
-        self.assertIn('17:00–23:00 · Bereitschaft Weihnachtsmarkt · Gerätehaus', d['text'])
+        self.assertEqual(d['text'], '17:00 · Bereitschaft Weihnachtsmarkt · Gerätehaus')
+        self.assertNotIn('23:00', d['text'] + d['when'])           # no end times
         d = termine.display(self.events, self.at(2026, 12, 17, 9))
         self.assertEqual(d['label'], 'Nächster Termin')
-        self.assertTrue(d['text'].startswith('Fr 18.12. 17:00–23:00'))
+        self.assertEqual(d['when'], 'Fr 18.12. 17:00')
         self.assertIsNone(termine.display(self.events, self.at(2027, 1, 1, 9)))
 
 
@@ -369,3 +370,53 @@ class VerwaltungManageTests(TestCase):
                 patch('attendance.termine.requests.get', side_effect=requests.ConnectionError()):
             call_command('verwaltung_sync', '--once', stdout=out)
         self.assertIn('Termine: Fehler', out.getvalue())
+
+
+# --------------------------------------------------------- alarm banner ---
+from attendance import divera
+from attendance.views_integrations import banner_data
+
+
+def alarm_payload(items):
+    return {"success": True, "data": {"alarm": {"items": items}}}
+
+
+class DiveraAlarmTests(TestCase):
+    def test_parse_open_alarm_newest(self):
+        a = divera.parse_active_alarm(alarm_payload([
+            {"id": 1, "title": "B3 Wohnung", "address": "Hauptstr. 1", "closed": False, "date": 100},
+            {"id": 2, "title": "TH Baum", "address": "", "closed": False, "date": 200},
+            {"id": 3, "title": "alt", "closed": True, "date": 300}]))
+        self.assertEqual((a["id"], a["title"], a["ts"]), (2, "TH Baum", 200))
+
+    def test_parse_dict_items_and_garbage(self):
+        a = divera.parse_active_alarm(alarm_payload({"5": {"id": 5, "title": "X", "closed": False}}))
+        self.assertEqual(a["id"], 5)
+        for p in (None, {}, alarm_payload("x"), alarm_payload([None]), alarm_payload([{"closed": True}]),
+                  alarm_payload([{"id": 1, "closed": False, "deleted": True}])):
+            self.assertIsNone(divera.parse_active_alarm(p))
+
+    def test_cache_and_staleness(self):
+        divera.cache_alarm(alarm_payload([{"id": 9, "title": "B2", "closed": False, "date": 1}]))
+        self.assertEqual(divera.cached_alarm()["id"], 9)
+        later = timezone.now() + datetime.timedelta(seconds=divera.ALARM_STALE_SECONDS + 1)
+        self.assertIsNone(divera.cached_alarm(later))
+        divera.cache_alarm(alarm_payload([]))
+        self.assertIsNone(divera.cached_alarm())
+
+    def test_alarm_wins_over_termin(self):
+        now = timezone.now()
+        IntegrationCache.objects.create(key='termine', fetched_at=now, payload={'events': [
+            ev(1, 'Übung', (now - datetime.timedelta(minutes=10)).isoformat())]})
+        self.assertEqual(banner_data()['kind'], 'termin')
+        divera.cache_alarm(alarm_payload([{"id": 9, "title": "B3 Wohnung", "address": "Hauptstr. 1",
+                                           "closed": False, "date": int(now.timestamp())}]))
+        b = Client().get('/termin/').json()
+        self.assertEqual((b['kind'], b['title'], b['place']), ('alarm', 'B3 Wohnung', 'Hauptstr. 1'))
+        self.assertTrue(b['when'].startswith('seit '))
+        page = Client().get('/')
+        self.assertContains(page, 'is-alarm')
+        self.assertContains(page, 'B3 Wohnung')
+
+    def test_header_shows_count(self):
+        self.assertContains(Client().get('/'), 'id="present-count">0</b> anwesend')

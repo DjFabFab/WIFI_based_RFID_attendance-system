@@ -15,6 +15,7 @@
 {% with p=request.path %}
 <header class="app-header">
 	<a class="brand" href="/" aria-label="Presency – Startseite"><span class="brand-dot" aria-hidden="true"></span>Presency</a>
+	{% block header_extra %}{% endblock %}
 	<div class="header-clock" aria-hidden="true">
 		<span class="clock-time" id="clock-time">--:--</span>
 		<span class="clock-date" id="clock-date"></span>

@@ -1,18 +1,15 @@
 {% extends 'attendance/basic.html' %}
 {% block title %}Anwesend — Presency{% endblock %}
+{% block header_extra %}<span class="header-count" aria-live="polite"><b id="present-count">{{ initial_present|length }}</b> anwesend</span>{% endblock %}
 {% block body %}
 <section class="home" aria-labelledby="home-title">
-  <div class="termin-bar{% if termin.now %} is-now{% endif %}" id="termin-bar"{% if not termin %} hidden{% endif %}>
+  <h1 class="sr-only" id="home-title">Anwesend</h1>
+  <div class="termin-bar{% if termin.kind == 'alarm' %} is-alarm{% elif termin.now %} is-now{% endif %}" id="termin-bar" role="status"{% if not termin %} hidden{% endif %}>
     <span class="termin-pill" id="termin-label">{{ termin.label }}</span>
     <span class="termin-title" id="termin-title">{{ termin.title }}</span>
     <span class="termin-meta" id="termin-meta">{{ termin.when }}{% if termin.place %} · {{ termin.place }}{% endif %}</span>
   </div>
 
-  <div class="home-bar">
-    <span class="home-count" id="present-count">{{ initial_present|length }}</span>
-    <h1 class="home-count-label" id="home-title">anwesend</h1>
-    <span class="home-hint" id="home-hint"{% if not initial_present %} hidden{% endif %}>Token ans Lesegerät halten</span>
-  </div>
   <p class="status-line" id="status-line" role="status" hidden>Verbindung zum Server unterbrochen – Liste evtl. nicht aktuell</p>
 
   <div class="empty-state" id="empty-state"{% if initial_present %} hidden{% endif %}>
@@ -31,7 +28,7 @@
     {% endfor %}
   </ul>
 
-  <p class="legend" id="legend"{% if not initial_present %} hidden{% endif %}><span class="src src-token" aria-hidden="true"></span>Token <span class="src src-divera" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></span>Divera „Gerätehaus“</p>
+  <p class="legend" id="legend"{% if not initial_present %} hidden{% endif %}><span class="src src-token" aria-hidden="true"></span>Token <span class="src src-divera" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></span>Divera „Gerätehaus“<span class="legend-hint">Token ans Lesegerät halten: Kommen &amp; Gehen</span></p>
 </section>
 {{ initial_present|json_script:"initial-present" }}
 {{ termin|json_script:"initial-termin" }}
@@ -50,7 +47,6 @@
   var listEl = document.getElementById('present-list');
   var emptyEl = document.getElementById('empty-state');
   var legendEl = document.getElementById('legend');
-  var hintEl = document.getElementById('home-hint');
   var countEl = document.getElementById('present-count');
   var statusEl = document.getElementById('status-line');
   var X_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
@@ -112,7 +108,7 @@
     known = seen;
     if (hasNew && window.kioskWake) window.kioskWake();   // show the scan confirmation
     countEl.textContent = rows.length;
-    listEl.hidden = legendEl.hidden = hintEl.hidden = rows.length === 0;
+    listEl.hidden = legendEl.hidden = rows.length === 0;
     emptyEl.hidden = rows.length !== 0;
     setTimeout(function () {
       var fresh = listEl.querySelectorAll('.is-new');
@@ -133,12 +129,19 @@
   }
   setInterval(poll, POLL_MS);
 
-  // Termin bar: tiny cached JSON once a minute, DOM only touched on change
-  var terminRaw = JSON.stringify(JSON.parse(document.getElementById('initial-termin').textContent) || {});
+  // Banner (Divera alarm or Termin): tiny cached JSON every 10 s, DOM only
+  // touched on change; a new alarm wakes the dimmed screen.
+  var initialBanner = JSON.parse(document.getElementById('initial-termin').textContent) || {};
+  var terminRaw = JSON.stringify(initialBanner);
+  var alarmId = initialBanner.kind === 'alarm' ? String(initialBanner.id) : null;
   function renderTermin(t) {
     var bar = document.getElementById('termin-bar');
     bar.hidden = !t.title;
-    bar.classList.toggle('is-now', !!t.now);
+    bar.classList.toggle('is-alarm', t.kind === 'alarm');
+    bar.classList.toggle('is-now', t.kind !== 'alarm' && !!t.now);
+    var newAlarm = t.kind === 'alarm' ? String(t.id) : null;
+    if (newAlarm && newAlarm !== alarmId && window.kioskWake) window.kioskWake();
+    alarmId = newAlarm;
     document.getElementById('termin-label').textContent = t.label || '';
     document.getElementById('termin-title').textContent = t.title || '';
     document.getElementById('termin-meta').textContent = (t.when || '') + (t.place ? ' · ' + t.place : '');
@@ -150,7 +153,7 @@
       terminRaw = raw;
       renderTermin(t);
     });
-  }, 60000);
+  }, 10000);
 
   listEl.addEventListener('click', function (ev) {
     var btn = ev.target.closest('.delete-btn');

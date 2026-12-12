@@ -44,11 +44,10 @@ def _user_entries():
 
 
 def index(request):
-	from django.utils import timezone
-	from . import termine
+	from .views_integrations import banner_data
 	return _no_store(render(request, 'attendance/index.html', {
 		'initial_present': _present_entries(),
-		'termin': termine.display(termine.cached_events(), timezone.now()),
+		'termin': banner_data(),
 	}))
 
 
