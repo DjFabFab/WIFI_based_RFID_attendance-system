@@ -1,6 +1,6 @@
 # Vision & Decisions
 
-> **Update 2026-12-12 — alarm mission moved out.** The alarm dashboard (`/alarm/`), the Divera kiosk switcher (`divera_kiosk.py`, `divera-kiosk.service`) and the Divera env file were removed from this repository; alarm display now runs in a separate application. Sections that describe C3 and the alarm tab below are historical. `BRIDGE_TOKEN` now lives in `rfid_project/deployment/rfid.env` (template `rfid.env.template`).
+> **Update 2026-12-12 — alarm mission moved out.** The alarm dashboard (`/alarm/`), the Divera kiosk switcher (`divera_kiosk.py`, `divera-kiosk.service`) and the Divera env file were removed from this repository; alarm display now runs in a separate application. Sections that describe C3 and the alarm tab below are historical. What remains of Divera here is a read-only status sync for attendance (`attendance/divera.py`, `divera-sync.service`): a member's change to "Gerätehaus" checks them in, a change away checks them out. `BRIDGE_TOKEN` now lives in `rfid_project/deployment/rfid.env` (template `rfid.env.template`).
 
 ## C1. Higher goal and vision
 

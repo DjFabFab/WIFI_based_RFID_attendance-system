@@ -67,3 +67,7 @@ To set up the udev symlink:
    `sudo udevadm control --reload-rules && sudo udevadm trigger`
 
 The service depends on `rfid-server.service` and will automatically restart on failure.
+
+## Divera-Status als Anwesenheit (optional)
+
+Wer den Token vergisst, kann in der Divera-App den Status **Gerätehaus** setzen: `divera-sync.service` (`manage.py divera_sync`) liest alle 30 s den Divera-Status (nur lesend, persönlicher Access-Key in `rfid_project/deployment/rfid.env`) und trägt die Person als anwesend ein; ein Wechsel weg von „Gerätehaus“ trägt sie wieder aus. Zuordnung Person ↔ Divera-Mitglied in der Nutzerverwaltung. Nur Statuswechsel lösen etwas aus, kein Dauerzustand. Auf dem Kiosk sind solche Einträge mit „Divera“ markiert.

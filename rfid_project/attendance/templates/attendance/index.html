@@ -19,7 +19,7 @@
     {% for e in initial_present %}
     <li class="present-item" data-card="{{ e.card_id }}">
       <span class="present-name">{{ e.name|default:e.card_id }}</span>
-      <span class="present-since">seit {{ e.since }}</span>
+      <span class="present-since">{% if e.source == 'divera' %}<span class="badge badge-info" title="Über Divera-Status „Gerätehaus“ eingetragen">Divera</span> {% endif %}seit {{ e.since }}</span>
       <button type="button" class="delete-btn" data-card="{{ e.card_id }}" aria-label="Eintrag von {{ e.name|default:e.card_id }} löschen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </li>
     {% endfor %}
@@ -63,7 +63,15 @@
       name.textContent = label(e);
       var since = document.createElement('span');
       since.className = 'present-since';
-      since.textContent = e.since ? 'seit ' + e.since : '';
+      if (e.source === 'divera') {
+        var badge = document.createElement('span');
+        badge.className = 'badge badge-info';
+        badge.title = 'Über Divera-Status „Gerätehaus“ eingetragen';
+        badge.textContent = 'Divera';
+        since.appendChild(badge);
+        since.appendChild(document.createTextNode(' '));
+      }
+      since.appendChild(document.createTextNode(e.since ? 'seit ' + e.since : ''));
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'delete-btn';

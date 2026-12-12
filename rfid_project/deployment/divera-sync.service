@@ -1,0 +1,17 @@
+[Unit]
+Description=Presency Divera status sync (Gerätehaus -> Anwesenheit, read-only)
+After=network-online.target rfid-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/WIFI_based_RFID_attendance-system/rfid_project
+EnvironmentFile=/home/pi/WIFI_based_RFID_attendance-system/rfid_project/deployment/rfid.env
+ExecStart=/home/pi/WIFI_based_RFID_attendance-system/rfid_project/bin/python manage.py divera_sync
+Restart=on-failure
+RestartSec=30
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

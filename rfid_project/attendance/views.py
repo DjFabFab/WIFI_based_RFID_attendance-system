@@ -2,7 +2,7 @@ from django.shortcuts import render, redirect
 from django.http import HttpResponse, JsonResponse
 from django.contrib import messages
 from django.conf import settings
-from .models import Student, Log
+from .models import Student, Log, DiveraMember
 from .uid_utils import preprocess_uid
 import datetime
 import hmac
@@ -23,18 +23,19 @@ def _present_entries():
 	"""Today's open attendance entries, newest first (shared by page + poll)."""
 	logs = Log.objects.filter(
 		date=datetime.date.today(), time_out__isnull=True
-	).order_by('-id').only("name", "card_id", "date", "time_in")
+	).order_by('-id').only("name", "card_id", "date", "time_in", "status")
 	return [{
 		'name': log.name,
 		'card_id': log.card_id,
 		'date': log.date.strftime('%d.%m.%Y'),
 		'since': log.time_in.strftime('%H:%M') if log.time_in else '',
+		'source': 'divera' if log.status == 'divera' else 'rfid',
 	} for log in logs]
 
 
 def _user_entries():
-	users = Student.objects.order_by('-id').only("id", "card_id", "name")
-	return [{'id': u.id, 'card_id': u.card_id, 'name': u.name or ''} for u in users]
+	users = Student.objects.order_by('-id').only("id", "card_id", "name", "divera_user_id")
+	return [{'id': u.id, 'card_id': u.card_id, 'name': u.name or '', 'divera_user_id': u.divera_user_id} for u in users]
 
 
 def index(request):
@@ -108,7 +109,7 @@ def attend(user):
 		open_log.save()
 		return 'logout'
 	new_log = Log(ida=user.id, card_id=user.card_id, name=display_name, date=datetime.datetime.now(),
-			  time_in=datetime.datetime.now(), status='')
+			  time_in=datetime.datetime.now(), status='rfid')
 	new_log.save()
 	return 'auth'
 
@@ -120,9 +121,11 @@ def manage1(request):
 
 def manage(request):
 	selected_id = request.session.get('selected_card_id')
+	members = [{'id': m.id, 'name': m.name} for m in DiveraMember.objects.only('id', 'name')]
 	return _no_store(render(request, 'attendance/manage.html', {
 		'initial_users': _user_entries(),
 		'selected_id': selected_id if isinstance(selected_id, int) else None,
+		'divera_members': members,
 	}))
 
 
@@ -166,8 +169,23 @@ def edit(request):
 		messages.error(request, 'Bitte einen Namen eingeben')
 		request.session['selected_card_id'] = user.id
 		return redirect('/manage')
+	fields = ['name']
+	if 'divera_user_id' in request.POST:
+		raw_div = (request.POST.get('divera_user_id') or '').strip()
+		try:
+			div_id = int(raw_div) if raw_div else None
+		except ValueError:
+			div_id = None
+		if div_id is not None:
+			other = Student.objects.filter(divera_user_id=div_id).exclude(id=user.id).first()
+			if other is not None:
+				messages.error(request, 'Divera-Mitglied ist bereits %s zugeordnet' % (other.name or other.card_id))
+				request.session['selected_card_id'] = user.id
+				return redirect('/manage')
+		user.divera_user_id = div_id
+		fields.append('divera_user_id')
 	user.name = name[:50]
-	user.save(update_fields=['name'])
+	user.save(update_fields=fields)
 	# Keep today's open attendance entry in sync with the new name.
 	Log.objects.filter(ida=user.id, time_out__isnull=True).update(name=user.name)
 	request.session['selected_card_id'] = user.id

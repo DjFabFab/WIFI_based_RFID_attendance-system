@@ -119,6 +119,15 @@ RFID_DIR=/home/pi/WIFI_based_RFID_attendance-system/rfid_project
 mkdir -p /home/pi/.config/wayvnc 2>/dev/null || true
 cp "$RFID_DIR/deployment/wayvnc-config" /home/pi/.config/wayvnc/wayvnc-reference 2>/dev/null || true
 
+# Divera status sync (optional, read-only): members who forget their token
+# but set "Gerätehaus" in the Divera app are checked in, a change away from
+# "Gerätehaus" checks them out. Needs DIVERA_ACCESS_KEY in deployment/rfid.env;
+# link people in the web UI (Nutzer -> Divera-Mitglied). Without a key the
+# service exits immediately and stays inactive.
+sudo cp "$RFID_DIR/deployment/divera-sync.service" /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now divera-sync.service
+
 # Kiosk browser launcher (started from ~/.config/labwc/autostart:
 #   exec /usr/local/bin/kiosk-browser.sh &)
 # Alarm display is handled by a separate application, not by this project.
@@ -129,7 +138,7 @@ sudo chmod +x /usr/local/bin/kiosk-browser.sh
 # Upgrading an existing Pi that still runs the old Divera switcher:
 #   sudo systemctl disable --now divera-kiosk.service
 #   sudo rm /etc/systemd/system/divera-kiosk.service
-#   grep '^BRIDGE_TOKEN=' "$RFID_DIR/deployment/divera_kiosk.env" > "$RFID_DIR/deployment/rfid.env"
+#   grep -E '^(BRIDGE_TOKEN|DIVERA_ACCESS_KEY)=' "$RFID_DIR/deployment/divera_kiosk.env" > "$RFID_DIR/deployment/rfid.env"
 #   rm "$RFID_DIR/deployment/divera_kiosk.env"
 #   (re-run the rfid-server.service heredoc above, then)
 #   sudo systemctl daemon-reload && sudo systemctl restart rfid-server rfid-serial-bridge

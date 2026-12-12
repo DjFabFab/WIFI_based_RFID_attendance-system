@@ -23,7 +23,17 @@ productive quickly.
     an entry via CSRF-protected POST `/present/delete/` (not `/process/`,
     which needs the bridge token).
   - Alarm display is NOT part of this project anymore: it runs in a separate
-    application. Do not re-add `/alarm/` or a Divera switcher here.
+    application. Do not re-add `/alarm/` or a Divera tab switcher here.
+  - Divera status sync (read-only, attendance only): `attendance/divera.py` +
+    `manage.py divera_sync` (systemd `divera-sync.service`) polls
+    `/api/v2/pull/all` with a personal access key (`DIVERA_ACCESS_KEY` in
+    `deployment/rfid.env`; no system user exists, so we can NOT set Divera
+    status). Only status *changes* of members linked via
+    `Student.divera_user_id` act: change to `DIVERA_PRESENT_STATUS_IDS`
+    (78650 = Gerätehaus) today -> open Log (`Log.status='divera'`), change
+    away -> close the open Log. First sync = baseline only; RFID scans write
+    `Log.status='rfid'`. Payload: `monitor["3"][uid]={status,ts}`,
+    `cluster.consumer[uid]` names. `DiveraMember` caches names + last state.
   - Device: ESP8266/ESP32 firmware is configured via ESPHome YAML at
     `RFID_NodeMCU/RFID_NodeMCU.yaml` (PN532 NFC reader over I2C). The device
     streams the raw, hyphenated RFID UID over its USB-serial adapter

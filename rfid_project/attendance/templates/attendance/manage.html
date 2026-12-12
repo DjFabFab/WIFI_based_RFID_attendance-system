@@ -32,6 +32,16 @@
         <label class="field-label" for="name">Name</label>
         <input class="input" type="text" name="name" id="name" maxlength="50" placeholder="Vor- und Nachname" autocomplete="off" required>
       </div>
+      {% if divera_members %}
+      <div>
+        <label class="field-label" for="divera">Divera-Mitglied</label>
+        <select class="input select" name="divera_user_id" id="divera">
+          <option value="">— nicht verknüpft —</option>
+          {% for m in divera_members %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}
+        </select>
+        <p class="field-hint" id="divera-hint" hidden></p>
+      </div>
+      {% endif %}
       <div class="edit-actions">
         <button type="submit" class="btn btn-primary">Speichern</button>
         <button type="button" class="btn btn-danger-ghost" id="remove-btn" aria-label="Namen entfernen">Name entfernen</button>
@@ -46,6 +56,7 @@
 </div>
 {{ initial_users|json_script:"initial-users" }}
 {{ selected_id|json_script:"selected-id-json" }}
+{{ divera_members|json_script:"divera-members" }}
 {% endblock %}
 {% block js %}
 <script>
@@ -67,6 +78,23 @@
   var metaEl = document.getElementById('edit-meta');
   var nameEl = document.getElementById('name');
   var removeBtn = document.getElementById('remove-btn');
+  var diveraEl = document.getElementById('divera');
+  var diveraHint = document.getElementById('divera-hint');
+  var members = JSON.parse(document.getElementById('divera-members').textContent) || [];
+
+  function norm(s) { return (s || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+  // Divera names may be "Nachname, Vorname" or "Vorname Nachname"
+  function sameName(a, b) {
+    var x = norm(a), y = norm(b);
+    if (!x || !y) return false;
+    if (x === y) return true;
+    var parts = y.split(',');
+    return parts.length === 2 && norm(parts[1] + ' ' + parts[0]) === x;
+  }
+  function suggestMember(u) {
+    for (var i = 0; i < members.length; i++) if (sameName(u.name, members[i].name)) return members[i];
+    return null;
+  }
 
   function byId(id) {
     for (var i = 0; i < users.length; i++) if (users[i].id === id) return users[i];
@@ -90,6 +118,12 @@
       n.className = 'user-row-name' + (u.name ? '' : ' is-unnamed');
       n.textContent = u.name || 'ohne Name';
       b.appendChild(n);
+      if (u.divera_user_id) {
+        var d = document.createElement('span');
+        d.className = 'badge badge-info';
+        d.textContent = 'Divera';
+        b.appendChild(d);
+      }
       if (!u.name) {
         var badge = document.createElement('span');
         badge.className = 'badge';
@@ -125,6 +159,21 @@
     metaEl.textContent = 'Karte ' + u.card_id + ' · ID ' + u.id;
     if (!keepInput) nameEl.value = u.name || '';
     removeBtn.disabled = !u.name;
+    if (diveraEl && !keepInput) {
+      var sug = u.divera_user_id ? null : suggestMember(u);
+      diveraEl.value = u.divera_user_id ? String(u.divera_user_id) : (sug ? String(sug.id) : '');
+      if (u.divera_user_id && diveraEl.value !== String(u.divera_user_id)) {
+        // linked member no longer in the Divera list: keep the link visible
+        // so saving the name doesn't silently drop it
+        var opt = document.createElement('option');
+        opt.value = String(u.divera_user_id);
+        opt.textContent = 'Divera-ID ' + u.divera_user_id + ' (nicht mehr in Divera)';
+        diveraEl.appendChild(opt);
+        diveraEl.value = opt.value;
+      }
+      diveraHint.hidden = !sug;
+      diveraHint.textContent = sug ? 'Vorschlag nach Namen – mit Speichern übernehmen' : '';
+    }
   }
 
   listEl.addEventListener('click', function (e) {

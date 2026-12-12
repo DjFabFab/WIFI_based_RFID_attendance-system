@@ -377,6 +377,18 @@ button { cursor: pointer; }
   color: var(--warning);
 }
 
+.badge-info { background: rgba(91, 155, 255, .18); color: #a9c8ff; }
+.field-hint { margin-top: .3rem; font-size: .85rem; color: var(--warning); }
+select.input {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.2rem;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'><path d='M1 1.5L6 6.5L11 1.5' stroke='%23c3cedb' stroke-width='2' stroke-linecap='round'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right .9rem center;
+}
+select.input option { background: var(--surface); color: var(--text); }
+
 .list-empty { padding: 1rem; text-align: center; color: var(--text-mute); }
 
 .edit-empty {

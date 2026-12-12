@@ -145,7 +145,7 @@ class PresentEndpointTests(TestCase):
         data = resp.json()
         self.assertEqual(len(data), 1)
         entry = data[0]
-        self.assertEqual(set(entry.keys()), {"name", "card_id", "date", "since"})
+        self.assertEqual(set(entry.keys()), {"name", "card_id", "date", "since", "source"})
         self.assertEqual(entry["name"], "Alice")
         self.assertEqual(entry["card_id"], 1234)
         self.assertEqual(entry["date"], datetime.now().strftime("%d.%m.%Y"))
@@ -287,7 +287,7 @@ class KioskUiTests(TestCase):
 
     def test_users_json(self):
         data = self.client.get("/aujnjmciejidwwwenixasi/").json()
-        self.assertEqual(data, [{"id": self.s.id, "card_id": 4711, "name": "Anna"}])
+        self.assertEqual(data, [{"id": self.s.id, "card_id": 4711, "name": "Anna", "divera_user_id": None}])
 
     def test_edit_renames_and_syncs_open_log(self):
         resp = self.client.post("/cardedit/", {"selected_card_id": self.s.id, "name": "  Anna B. "})
@@ -316,3 +316,177 @@ class KioskUiTests(TestCase):
     def test_legacy_pages_removed(self):
         for url in ("/users/", "/anujnjbxhabnajnxnixtry/", "/aujnjmciejidncjeiuwcni/"):
             self.assertEqual(self.client.get(url).status_code, 404)
+
+
+from django.utils import timezone as dj_tz
+from attendance import divera
+from attendance.models import DiveraMember
+
+GH, AWAY, OTHER = 78650, 78647, 78645
+
+
+def _payload(states, names=None):
+    names = names or {}
+    return {"success": True, "data": {
+        "monitor": {"3": {str(uid): {"id": uid, "status": st, "ts": ts, "note": "", "vehicle": 0}
+                          for uid, (st, ts) in states.items()}},
+        "cluster": {"consumer": {str(uid): {"firstname": "", "lastname": "",
+                                            "stdformat_name": names.get(uid, "M%d" % uid)}
+                                 for uid in states},
+                    "status": {str(GH): {"name": "Gerätehaus"}}},
+    }}
+
+
+class DiveraParseTests(TestCase):
+    def test_parse_members(self):
+        m = divera.parse_members(_payload({7: (GH, 100)}, {7: "Becker, Anna"}))
+        self.assertEqual(m, {7: {"name": "Becker, Anna", "status": GH, "ts": 100}})
+
+    def test_parse_garbage_never_raises(self):
+        for p in (None, {}, {"data": None}, {"data": {"monitor": "x", "cluster": []}},
+                  {"data": {"monitor": {"3": {"a": 1, "5": "x"}}}}):
+            self.assertIsInstance(divera.parse_members(p), dict)
+
+    def test_status_names(self):
+        self.assertEqual(divera.parse_status_names(_payload({1: (GH, 1)})), {GH: "Gerätehaus"})
+
+    def test_config(self):
+        cfg = divera.load_config({"DIVERA_PRESENT_STATUS_IDS": "78650, 1 ,x", "DIVERA_POLL_SECONDS": "2"})
+        self.assertEqual(cfg["present_ids"], {78650, 1})
+        self.assertEqual(cfg["poll_seconds"], 10)
+        self.assertEqual(divera.load_config({})["present_ids"], {78650})
+
+
+class DiveraDecideTests(TestCase):
+    def setUp(self):
+        self.now = int(dj_tz.now().timestamp())
+        self.today = dj_tz.localdate()
+        self.ids = {GH}
+
+    def d(self, prev, cur):
+        return divera.decide(prev, cur, self.ids, self.today)
+
+    def test_first_sight_is_baseline(self):
+        self.assertIsNone(self.d(None, (GH, self.now)))
+
+    def test_unchanged(self):
+        self.assertIsNone(self.d((GH, self.now), (GH, self.now)))
+
+    def test_change_to_gh(self):
+        self.assertEqual(self.d((AWAY, self.now - 60), (GH, self.now)), "checkin")
+
+    def test_change_away_from_gh(self):
+        self.assertEqual(self.d((GH, self.now - 60), (AWAY, self.now)), "checkout")
+
+    def test_change_between_other_statuses(self):
+        self.assertIsNone(self.d((OTHER, self.now - 60), (AWAY, self.now)))
+
+    def test_stale_change_ignored(self):
+        old = self.now - 3 * 86400
+        self.assertIsNone(self.d((AWAY, old - 60), (GH, old)))
+
+
+class DiveraSyncTests(TestCase):
+    def setUp(self):
+        self.cfg = divera.load_config({"DIVERA_ACCESS_KEY": "k"})
+        self.now = int(dj_tz.now().timestamp())
+        self.s = Student.objects.create(card_id=4242, name="Anna", divera_user_id=7)
+
+    def open_logs(self):
+        return Log.objects.filter(card_id=4242, time_out__isnull=True)
+
+    def test_first_sync_only_records_baseline(self):
+        stats = divera.sync_once(self.cfg, _payload({7: (GH, self.now), 8: (GH, self.now)}))
+        self.assertEqual(stats["checkin"], 0)
+        self.assertFalse(self.open_logs().exists())
+        self.assertEqual(DiveraMember.objects.count(), 2)
+
+    def test_checkin_then_checkout(self):
+        divera.sync_once(self.cfg, _payload({7: (AWAY, self.now - 600)}))
+        divera.sync_once(self.cfg, _payload({7: (GH, self.now - 300)}))
+        entry = self.open_logs().get()
+        self.assertEqual(entry.status, "divera")
+        self.assertEqual(entry.name, "Anna")
+        divera.sync_once(self.cfg, _payload({7: (AWAY, self.now)}))
+        self.assertFalse(self.open_logs().exists())
+
+    def test_present_endpoint_marks_divera_source(self):
+        divera.sync_once(self.cfg, _payload({7: (AWAY, self.now - 600)}))
+        divera.sync_once(self.cfg, _payload({7: (GH, self.now - 300)}))
+        self.assertEqual(Client().get("/present/").json()[0]["source"], "divera")
+
+    def test_no_double_checkin_when_scanned(self):
+        divera.sync_once(self.cfg, _payload({7: (AWAY, self.now - 600)}))
+        Client().get("/process/?card_id=4242")              # RFID check-in
+        divera.sync_once(self.cfg, _payload({7: (GH, self.now)}))
+        self.assertEqual(self.open_logs().count(), 1)
+        self.assertEqual(self.open_logs().get().status, "rfid")
+
+    def test_divera_checkout_closes_rfid_entry(self):
+        divera.sync_once(self.cfg, _payload({7: (GH, self.now - 600)}))
+        Client().get("/process/?card_id=4242")
+        divera.sync_once(self.cfg, _payload({7: (AWAY, self.now)}))
+        self.assertFalse(self.open_logs().exists())
+
+    def test_rfid_checkout_not_undone_by_steady_status(self):
+        divera.sync_once(self.cfg, _payload({7: (AWAY, self.now - 600)}))
+        divera.sync_once(self.cfg, _payload({7: (GH, self.now - 300)}))
+        Client().get("/process/?card_id=4242")              # RFID check-out
+        divera.sync_once(self.cfg, _payload({7: (GH, self.now - 300)}))
+        self.assertFalse(self.open_logs().exists())
+
+    def test_unmapped_member_ignored(self):
+        divera.sync_once(self.cfg, _payload({9: (AWAY, self.now - 600)}))
+        divera.sync_once(self.cfg, _payload({9: (GH, self.now)}))
+        self.assertFalse(Log.objects.exists())
+
+    def test_empty_payload_touches_nothing(self):
+        divera.sync_once(self.cfg, _payload({7: (GH, self.now)}))
+        divera.sync_once(self.cfg, {"success": True, "data": {}})
+        self.assertEqual(DiveraMember.objects.count(), 1)
+
+    def test_departed_member_removed(self):
+        divera.sync_once(self.cfg, _payload({7: (GH, self.now), 8: (GH, self.now)}))
+        divera.sync_once(self.cfg, _payload({7: (GH, self.now)}))
+        self.assertEqual(list(DiveraMember.objects.values_list("id", flat=True)), [7])
+
+    def test_command_without_key_is_noop(self):
+        from io import StringIO
+        from django.core.management import call_command
+        out = StringIO()
+        with patch.dict(os.environ, {"DIVERA_ACCESS_KEY": ""}):
+            call_command("divera_sync", "--once", stdout=out)
+        self.assertIn("disabled", out.getvalue())
+
+
+class DiveraManageTests(TestCase):
+    def setUp(self):
+        DiveraMember.objects.create(id=7, name="Becker, Anna")
+        self.a = Student.objects.create(card_id=1, name="Anna Becker")
+        self.b = Student.objects.create(card_id=2, name="Bob")
+
+    def test_manage_lists_members(self):
+        self.assertContains(Client().get("/manage/"), '<option value="7">Becker, Anna</option>')
+
+    def test_link_and_unlink(self):
+        c = Client()
+        c.post("/cardedit/", {"selected_card_id": self.a.id, "name": "Anna Becker", "divera_user_id": "7"})
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.divera_user_id, 7)
+        c.post("/cardedit/", {"selected_card_id": self.a.id, "name": "Anna Becker", "divera_user_id": ""})
+        self.a.refresh_from_db()
+        self.assertIsNone(self.a.divera_user_id)
+
+    def test_name_only_post_keeps_link(self):
+        Student.objects.filter(id=self.a.id).update(divera_user_id=7)
+        Client().post("/cardedit/", {"selected_card_id": self.a.id, "name": "Anna"})
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.divera_user_id, 7)
+
+    def test_duplicate_link_rejected(self):
+        Student.objects.filter(id=self.a.id).update(divera_user_id=7)
+        c = Client()
+        c.post("/cardedit/", {"selected_card_id": self.b.id, "name": "Bob", "divera_user_id": "7"})
+        self.b.refresh_from_db()
+        self.assertIsNone(self.b.divera_user_id)
+        self.assertContains(c.get("/manage/"), "bereits Anna Becker zugeordnet")
