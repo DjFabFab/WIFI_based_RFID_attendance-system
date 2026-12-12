@@ -24,7 +24,12 @@ python3 manage.py migrate
 # python3 manage.py changepassword root
 
 
-# Create new systemd service file — loads DIVERA key so GET /alarm/ can render live alarm data
+# Create the env file (BRIDGE_TOKEN) loaded by rfid-server and rfid-serial-bridge
+test -f deployment/rfid.env || cp deployment/rfid.env.template deployment/rfid.env
+# set BRIDGE_TOKEN (python3 -c "import secrets; print(secrets.token_urlsafe(32))")
+nano deployment/rfid.env
+
+# Create new systemd service file
 cat << EOF | sudo tee /etc/systemd/system/rfid-server.service
 [Unit]
 Description=Run RFID Server
@@ -32,7 +37,7 @@ After=network.target
 
 [Service]
 Type=simple
-EnvironmentFile=/home/pi/WIFI_based_RFID_attendance-system/rfid_project/deployment/divera_kiosk.env
+EnvironmentFile=/home/pi/WIFI_based_RFID_attendance-system/rfid_project/deployment/rfid.env
 ExecStart=/home/pi/WIFI_based_RFID_attendance-system/rfid_project/bin/python3 manage.py runserver 0.0.0.0:8000
 WorkingDirectory=/home/pi/WIFI_based_RFID_attendance-system/rfid_project
 User=pi
@@ -50,7 +55,7 @@ sudo systemctl enable --now rfid-server.service
 # (CH340/CH341 = 1a86:7523, CP210x = 10c4:ea60). If your adapter uses a
 # different chip, edit the VID/PID in rfid_project/deployment/99-rfid.rules first.
 # The bridge authenticates to Django /process/ via the X-Bridge-Token header.
-# Set BRIDGE_TOKEN in divera_kiosk.env (same value the rfid-server.service
+# BRIDGE_TOKEN lives in deployment/rfid.env (same file the rfid-server.service
 # loads) — the rfid-serial-bridge.service below reads it via EnvironmentFile=.
 RFID_DIR=/home/pi/WIFI_based_RFID_attendance-system/rfid_project
 sudo cp "$RFID_DIR/deployment/rfid-serial-bridge.service" /etc/systemd/system/
@@ -82,31 +87,6 @@ cat << EOF | sudo tee /etc/udev/rules.d/95-rpi-ft5406.rules
 KERNEL=="event[0-9]", SUBSYSTEM=="input", ENV{WL_OUTPUT}="DSI-1"
 EOF
 
-# ---------------------------------------------------------------------------
-# Divera Kiosk Switcher (Presency) - alarm-aware kiosk tab switching
-# ---------------------------------------------------------------------------
-# The kiosk Chromium (launched by /usr/local/bin/kiosk-browser.sh with
-# --remote-debugging-port=9222) normally shows the local Django attendance
-# app. divera-kiosk.service runs rfid_project/divera_kiosk.py, which polls
-# the Divera247 alarm API and switches the visible tab to the Divera
-# dashboard (https://www.divera247.com/) while an alarm is active, keeps it
-# visible for ALARM_VISIBLE_SECONDS (default 1200s = 20 min) after the
-# initial alarm, then switches back to the Django app.
-#
-# 1. Put the real Divera247 access key into the env file (gitignored):
-#    sudo cp "$RFID_DIR/deployment/divera_kiosk.env.template" "$RFID_DIR/deployment/divera_kiosk.env"
-#    sudo nano "$RFID_DIR/deployment/divera_kiosk.env"   # set DIVERA_ACCESS_KEY=<your real key>
-#    Also set BRIDGE_TOKEN there (generate with
-#    python3 -c "import secrets; print(secrets.token_urlsafe(32))") so the
-#    rfid-serial-bridge.service can authenticate to Django /process/.
-#
-# 2. Start the kiosk browser. Add this line to ~/.config/labwc/autostart
-#    (as the pi user) so Chromium starts with remote debugging enabled:
-#      exec /usr/local/bin/kiosk-browser.sh &
-#    Log into https://www.divera247.com/ once in that kiosk profile
-#    (~/.config/presency-kiosk) so the dashboard shows member statuses.
-#
-# 3. Install the switcher launcher and service, then enable/start it:
 # WayVNC — throttle software encoder to 15 fps on Pi 3 (home dashboard pulse fix)
 # Pairs with kiosk.css transform/opacity pulse (A). Without this, WayVNC defaults
 # to 30 fps and encodes every pulse frame at 60fps damage → 100% CPU.
@@ -139,9 +119,17 @@ RFID_DIR=/home/pi/WIFI_based_RFID_attendance-system/rfid_project
 mkdir -p /home/pi/.config/wayvnc 2>/dev/null || true
 cp "$RFID_DIR/deployment/wayvnc-config" /home/pi/.config/wayvnc/wayvnc-reference 2>/dev/null || true
 
+# Kiosk browser launcher (started from ~/.config/labwc/autostart:
+#   exec /usr/local/bin/kiosk-browser.sh &)
+# Alarm display is handled by a separate application, not by this project.
 RFID_DIR=/home/pi/WIFI_based_RFID_attendance-system/rfid_project
-sudo cp "$RFID_DIR/deployment/divera-kiosk.service" /etc/systemd/system/
 sudo cp "$RFID_DIR/deployment/kiosk-browser.sh" /usr/local/bin/
 sudo chmod +x /usr/local/bin/kiosk-browser.sh
-sudo systemctl daemon-reload
-sudo systemctl enable --now divera-kiosk.service
+
+# Upgrading an existing Pi that still runs the old Divera switcher:
+#   sudo systemctl disable --now divera-kiosk.service
+#   sudo rm /etc/systemd/system/divera-kiosk.service
+#   grep '^BRIDGE_TOKEN=' "$RFID_DIR/deployment/divera_kiosk.env" > "$RFID_DIR/deployment/rfid.env"
+#   rm "$RFID_DIR/deployment/divera_kiosk.env"
+#   (re-run the rfid-server.service heredoc above, then)
+#   sudo systemctl daemon-reload && sudo systemctl restart rfid-server rfid-serial-bridge

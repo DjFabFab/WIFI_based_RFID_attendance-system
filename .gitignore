@@ -1,2 +1,6 @@
 .omo/
 .playwright-mcp/
+
+# Agent skills (project-local, not versioned)
+.agents/
+skills-lock.json

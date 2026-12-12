@@ -19,7 +19,9 @@ db.sqlite3.bak
 # Stray scaffold app copied into the tree (not registered in INSTALLED_APPS)
 /test/
 
-# Real Divera247 access key -- never commit this file
+# Real secrets (BRIDGE_TOKEN) -- never commit this file
+deployment/rfid.env
+# Legacy env file from the removed Divera kiosk switcher
 deployment/divera_kiosk.env
 # Local PI connection notes -- never commit (contains internal IPs)
 deployment/PI_ACCESS.md

@@ -30,9 +30,6 @@
 			<li class="nav-item{% if request.path|slice:':7' == '/manage' %} active{% endif %}">
 				<a class="nav-link" href="/manage"{% if request.path|slice:':7' == '/manage' %} aria-current="page"{% endif %}>Nutzer verwalten</a>
 			</li>
-			<li class="nav-item{% if request.path|slice:':6' == '/alarm' %} active{% endif %}">
-				<a class="nav-link" href="/alarm/"{% if request.path|slice:':6' == '/alarm' %} aria-current="page"{% endif %}>Alarm</a>
-			</li>
 		</ul>
 	</div>
 </nav>
