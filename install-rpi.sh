@@ -128,6 +128,14 @@ sudo cp "$RFID_DIR/deployment/divera-sync.service" /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now divera-sync.service
 
+# Termine + LG-Verwaltung (verwaltung-sync.service): shows the current/next
+# Termin on the kiosk and books people as "Anwesend" in the Verwaltung when
+# exactly one counting Termin is active. Needs VERWALTUNG_PASSWORD in rfid.env
+# for the Verwaltung part; VERWALTUNG_WRITE=0 (default) is a dry run.
+sudo cp "$RFID_DIR/deployment/verwaltung-sync.service" /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now verwaltung-sync.service
+
 # Kiosk browser launcher (started from ~/.config/labwc/autostart:
 #   exec /usr/local/bin/kiosk-browser.sh &)
 # Alarm display is handled by a separate application, not by this project.

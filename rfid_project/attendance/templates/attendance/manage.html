@@ -42,6 +42,16 @@
         <p class="field-hint" id="divera-hint" hidden></p>
       </div>
       {% endif %}
+      {% if verwaltung_people %}
+      <div>
+        <label class="field-label" for="verwaltung">Verwaltung (LG)</label>
+        <select class="input select" name="verwaltung_name" id="verwaltung">
+          <option value="">— nicht verknüpft —</option>
+          {% for p in verwaltung_people %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+        </select>
+        <p class="field-hint" id="verwaltung-hint" hidden></p>
+      </div>
+      {% endif %}
       <div class="edit-actions">
         <button type="submit" class="btn btn-primary">Speichern</button>
         <button type="button" class="btn btn-danger-ghost" id="remove-btn" aria-label="Namen entfernen">Name entfernen</button>
@@ -57,6 +67,7 @@
 {{ initial_users|json_script:"initial-users" }}
 {{ selected_id|json_script:"selected-id-json" }}
 {{ divera_members|json_script:"divera-members" }}
+{{ verwaltung_links|json_script:"verwaltung-links" }}
 {% endblock %}
 {% block js %}
 <script>
@@ -81,6 +92,10 @@
   var diveraEl = document.getElementById('divera');
   var diveraHint = document.getElementById('divera-hint');
   var members = JSON.parse(document.getElementById('divera-members').textContent) || [];
+  var verwEl = document.getElementById('verwaltung');
+  var verwHint = document.getElementById('verwaltung-hint');
+  var verwLinks = JSON.parse(document.getElementById('verwaltung-links').textContent) || {};
+  var verwPeople = verwEl ? Array.prototype.slice.call(verwEl.options, 1).map(function (o) { return o.value; }) : [];
 
   function norm(s) { return (s || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
   // Divera names may be "Nachname, Vorname" or "Vorname Nachname"
@@ -173,6 +188,28 @@
       }
       diveraHint.hidden = !sug;
       diveraHint.textContent = sug ? 'Vorschlag nach Namen – mit Speichern übernehmen' : '';
+    }
+    if (verwEl && !keepInput) {
+      var link = verwLinks[String(u.id)] || {};
+      var hint = [];
+      if (link.name) {
+        if (verwPeople.indexOf(link.name) === -1) {
+          var o = document.createElement('option');
+          o.value = link.name;
+          o.textContent = link.name + ' (nicht mehr in der Verwaltung)';
+          verwEl.appendChild(o);
+          hint.push('Name steht nicht mehr in der Verwaltung – es wird nicht eingetragen.');
+        }
+        verwEl.value = link.name;
+      } else {
+        var vs = null;
+        for (var k = 0; k < verwPeople.length; k++) if (sameName(u.name, verwPeople[k])) { vs = verwPeople[k]; break; }
+        verwEl.value = vs || '';
+        hint.push(vs ? 'Vorschlag nach Namen – mit Speichern übernehmen' : 'Nicht verknüpft: Anwesenheit wird nicht in die Verwaltung eingetragen.');
+      }
+      if (link.last) hint.push('Zuletzt: ' + link.last);
+      verwHint.textContent = hint.join(' ');
+      verwHint.hidden = hint.length === 0;
     }
   }
 

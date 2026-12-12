@@ -16,6 +16,7 @@ Including another URLconf
 
 from django.urls import path, include
 from . import views
+from . import views_integrations
 
 urlpatterns = [
     path('', views.index , name = 'index'),
@@ -27,4 +28,5 @@ urlpatterns = [
     path('cardedit/', views.edit , name = 'cardedit'),
     path('present/', views.present, name = 'present'),
     path('present/delete/', views.present_delete, name='present_delete'),
+    path('termin/', views_integrations.termin, name='termin'),
 ]

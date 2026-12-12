@@ -291,6 +291,16 @@ button { cursor: pointer; }
 .empty-title { font-size: 1.4rem; font-weight: 700; color: var(--text); }
 .empty-hint { font-size: 1.05rem; color: var(--text-mute); }
 
+.termin-line {
+  font-size: .98rem;
+  color: var(--text-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.termin-label { font-weight: 700; color: var(--text-mute); }
+.termin-line.is-now .termin-label { color: var(--success); }
+
 .status-line {
   font-size: .9rem;
   color: var(--warning);

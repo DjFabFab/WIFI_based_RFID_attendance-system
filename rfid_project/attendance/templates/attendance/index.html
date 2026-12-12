@@ -7,6 +7,7 @@
     <h1 class="home-count-label" id="home-title">anwesend</h1>
     <span class="home-hint">Token ans Lesegerät halten: Kommen &amp; Gehen</span>
   </div>
+  <p class="termin-line" id="termin-line" hidden><span class="termin-label" id="termin-label"></span> <span id="termin-text"></span></p>
   <p class="status-line" id="status-line" role="status" hidden>Verbindung zum Server unterbrochen – Liste evtl. nicht aktuell</p>
 
   <div class="empty-state" id="empty-state"{% if initial_present %} hidden{% endif %}>
@@ -108,6 +109,23 @@
     });
   }
   setInterval(poll, POLL_MS);
+
+  // Termin line: tiny cached JSON, once a minute, DOM only touched on change
+  var TERMIN_URL = "{% url 'termin' %}";
+  var terminRaw = null;
+  function pollTermin() {
+    Kiosk.getJSON(TERMIN_URL, function (t, raw) {
+      if (raw === terminRaw) return;
+      terminRaw = raw;
+      var line = document.getElementById('termin-line');
+      line.hidden = !t.text;
+      document.getElementById('termin-label').textContent = t.label ? t.label + ':' : '';
+      document.getElementById('termin-text').textContent = t.text || '';
+      line.classList.toggle('is-now', t.label === 'Jetzt');
+    });
+  }
+  pollTermin();
+  setInterval(pollTermin, 60000);
 
   listEl.addEventListener('click', function (ev) {
     var btn = ev.target.closest('.delete-btn');

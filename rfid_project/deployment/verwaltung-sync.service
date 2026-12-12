@@ -1,0 +1,17 @@
+[Unit]
+Description=Presency Termine + LG-Verwaltung sync (Termin-Anzeige, Anwesenheit eintragen)
+After=network-online.target rfid-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/WIFI_based_RFID_attendance-system/rfid_project
+EnvironmentFile=/home/pi/WIFI_based_RFID_attendance-system/rfid_project/deployment/rfid.env
+ExecStart=/home/pi/WIFI_based_RFID_attendance-system/rfid_project/bin/python manage.py verwaltung_sync
+Restart=on-failure
+RestartSec=30
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

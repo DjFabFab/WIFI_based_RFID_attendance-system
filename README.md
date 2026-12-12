@@ -71,3 +71,7 @@ The service depends on `rfid-server.service` and will automatically restart on f
 ## Divera-Status als Anwesenheit (optional)
 
 Wer den Token vergisst, kann in der Divera-App den Status **Gerätehaus** setzen: `divera-sync.service` (`manage.py divera_sync`) liest alle 30 s den Divera-Status (nur lesend, persönlicher Access-Key in `rfid_project/deployment/rfid.env`) und trägt die Person als anwesend ein; ein Wechsel weg von „Gerätehaus“ trägt sie wieder aus. Zuordnung Person ↔ Divera-Mitglied in der Nutzerverwaltung. Nur Statuswechsel lösen etwas aus, kein Dauerzustand. Auf dem Kiosk sind solche Einträge mit „Divera“ markiert.
+
+## Termine und LG-Verwaltung (optional)
+
+`verwaltung-sync.service` (`manage.py verwaltung_sync`) holt alle 10 Minuten die öffentlichen Termine von lg-voerde.de; der Kiosk zeigt den aktuellen oder nächsten Termin. Bucht sich jemand ein (Token oder Divera), während genau ein zählender Termin aktiv ist (Start − 1 Std. bis Ende, ohne Bereitschaften/Brandwachen), trägt Presency die Person in der Verwaltung als „Anwesend“ ein. Zuordnung in der Nutzerverwaltung (Feld „Verwaltung (LG)“), Passwort als `VERWALTUNG_PASSWORD` in `rfid.env`. Mit `VERWALTUNG_WRITE=0` (Vorgabe) wird nur protokolliert, was geschrieben würde.

@@ -2,7 +2,8 @@ from django.shortcuts import render, redirect
 from django.http import HttpResponse, JsonResponse
 from django.contrib import messages
 from django.conf import settings
-from .models import Student, Log, DiveraMember
+from .models import Student, Log, DiveraMember, VerwaltungBooking
+from . import verwaltung
 from .uid_utils import preprocess_uid
 from .entries import open_logs
 import datetime
@@ -129,7 +130,19 @@ def manage(request):
 		'initial_users': _user_entries(),
 		'selected_id': selected_id if isinstance(selected_id, int) else None,
 		'divera_members': members,
+		'verwaltung_people': verwaltung.cached_people(),
+		'verwaltung_links': _verwaltung_links(),
 	}))
+
+
+def _verwaltung_links():
+	"""{student_id: {"name", "last"}} for the manage page (LG-Verwaltung)."""
+	links = {str(s.id): {'name': s.verwaltung_name, 'last': ''}
+			 for s in Student.objects.exclude(verwaltung_name=None).only('id', 'verwaltung_name')}
+	for b in VerwaltungBooking.objects.order_by('id'):
+		entry = links.setdefault(str(b.student_id), {'name': None, 'last': ''})
+		entry['last'] = '%s (%s): %s' % (b.event.get('title', ''), b.get_state_display(), b.message)
+	return links
 
 
 def _selected_student(raw):
@@ -187,6 +200,16 @@ def edit(request):
 				return redirect('/manage')
 		user.divera_user_id = div_id
 		fields.append('divera_user_id')
+	if 'verwaltung_name' in request.POST:
+		vname = (request.POST.get('verwaltung_name') or '').strip()[:100] or None
+		if vname is not None:
+			other = Student.objects.filter(verwaltung_name=vname).exclude(id=user.id).first()
+			if other is not None:
+				messages.error(request, 'Verwaltungs-Name ist bereits %s zugeordnet' % (other.name or other.card_id))
+				request.session['selected_card_id'] = user.id
+				return redirect('/manage')
+		user.verwaltung_name = vname
+		fields.append('verwaltung_name')
 	user.name = name[:50]
 	user.save(update_fields=fields)
 	# Keep today's open attendance entry in sync with the new name.

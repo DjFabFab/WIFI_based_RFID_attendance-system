@@ -40,6 +40,22 @@ productive quickly.
     away -> close the open Log. First sync = baseline only; RFID scans write
     `Log.status='rfid'`. Payload: `monitor["3"][uid]={status,ts}`,
     `cluster.consumer[uid]` names. `DiveraMember` caches names + last state.
+  - Termine + LG-Verwaltung (`attendance/termine.py`, `attendance/verwaltung.py`,
+    worker `manage.py verwaltung_sync` / `verwaltung-sync.service`):
+    public Termine (`lg-voerde.de/termine-api.php`) are cached in
+    `IntegrationCache` every 10 min; kiosk line via `GET /termin/`. Active
+    window = start-1h..end (missing end = start+2h); titles with
+    `TERMINE_EXCLUDE_KEYWORDS` don't count. A new `Log` (rfid OR divera) while
+    exactly one counting Termin is active queues a `VerwaltungBooking` (Log
+    post_save signal in `attendance/signals.py`, one per person+Termin). The
+    worker logs in (`VERWALTUNG_PASSWORD`), reads `?action=state`, finds the
+    service key `YYYY-MM-DD[#svc_…]` by date+time (never `excludeAttendance`)
+    or creates one, resolves the person's index by `Student.verwaltung_name`
+    right before writing, sets only empty/"Offen" to "Anwesend" and saves the
+    whole state with `expected_revision` (3 conflict retries). Top-level `__*`
+    keys are never touched. `VERWALTUNG_WRITE=0` (default) = dry run, state
+    `dryrun`. No check-out sync (the Verwaltung has no per-person times).
+  - Tests for integrations live in `attendance/test_integrations.py`.
   - Device: ESP8266/ESP32 firmware is configured via ESPHome YAML at
     `RFID_NodeMCU/RFID_NodeMCU.yaml` (PN532 NFC reader over I2C). The device
     streams the raw, hyphenated RFID UID over its USB-serial adapter
