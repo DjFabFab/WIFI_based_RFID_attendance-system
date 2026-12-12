@@ -87,8 +87,12 @@ productive quickly.
   heavy animation makes the kiosk sluggish. Keep the UI lightweight: no
   infinite/looping animations, no CSS `filter`/`backdrop-filter`, no big
   gradients or shadows, no UI frameworks; state changes are instant. Skip
-  DOM re-renders when polled data is unchanged. Touch targets >= 48px,
-  layout must fit 800x480 without page scroll.
+  DOM re-renders when polled data is unchanged. Display: 7" touchscreen,
+  800x480 (1px ≈ 0.19mm), read standing at arm's length and used by finger:
+  touch targets >= 48px (≈9mm), text >= .9rem (≈15px; only uppercase
+  labels/badges down to .78rem), layout must fit 800x480 without page
+  scroll, and the name field must stay above the on-screen keyboard
+  (keyboard ≈ 255px tall; keys 46px).
 
 - Project-specific patterns & conventions
   - Views: function-based; the manage page keeps the selected user in the

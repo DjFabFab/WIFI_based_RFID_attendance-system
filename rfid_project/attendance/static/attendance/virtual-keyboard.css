@@ -73,7 +73,7 @@
 }
 @media (max-width: 860px) {
   .vk-key {
-    font-size: 1rem;
-    min-height: 44px;
+    font-size: 1.05rem;
+    min-height: 46px;   /* 48 would push the keyboard over the name field on 480px */
   }
 }
