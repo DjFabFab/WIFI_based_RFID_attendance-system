@@ -568,9 +568,13 @@ class OpenEntryTests(TestCase):
         self._open(49)
         self.assertEqual(self.client.get("/process/?card_id=4711").content, b"auth")
 
-    def test_divera_does_not_duplicate_entry_of_earlier_day(self):
-        self._open(30)
-        self.assertFalse(divera._checkin(self.s, dj_tz.localtime()))
+    def test_divera_checkin_replaces_entry_of_earlier_day(self):
+        old = self._open(30)
+        self.assertTrue(divera._checkin(self.s, dj_tz.localtime()))
+        old.refresh_from_db()
+        self.assertEqual((old.time_out, old.status), (old.time_in, "rfid-auto"))
+        new = Log.objects.get(time_out__isnull=True)
+        self.assertEqual((new.date, new.status), (dj_tz.localdate(), "divera"))
 
     def test_large_card_id_survives_the_browser(self):
         big = 2**53 + 1

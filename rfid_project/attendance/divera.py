@@ -5,7 +5,8 @@ changes* of members mapped to a ``Student`` (``Student.divera_user_id``) into
 attendance entries:
 
 * change **to** a present status (default 78650 "Gerätehaus") today
-  -> open a ``Log`` (``status='divera'``) unless one is already open,
+  -> open a ``Log`` (``status='divera'``) unless one from today is already
+  open; an open entry from an earlier day is closed first,
 * change **away from** a present status today -> close the open ``Log``
   (no matter whether it was opened by RFID or Divera).
 
@@ -30,7 +31,7 @@ import requests
 from django.db import transaction
 from django.utils import timezone
 
-from .entries import open_logs
+from .entries import close_unknown, open_logs
 from .models import DiveraMember, Log, Student
 
 log = logging.getLogger(__name__)
@@ -151,8 +152,11 @@ def decide(prev, cur, present_ids, today):
 
 
 def _checkin(student, when):
-    if open_logs().filter(card_id=student.card_id).exists():
+    entries = list(open_logs().filter(card_id=student.card_id))
+    if any(entry.date >= when.date() for entry in entries):
         return False
+    for entry in entries:               # forgotten check-out on an earlier day
+        close_unknown(entry)
     name = student.name if student.name and str(student.name).strip() else str(student.card_id)
     Log.objects.create(ida=student.id, card_id=student.card_id, name=name,
                        date=when.date(), time_in=when.time().replace(microsecond=0), status=SOURCE)
