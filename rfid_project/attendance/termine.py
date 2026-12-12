@@ -136,8 +136,8 @@ WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
 def display(events, now):
     """Data for the kiosk line: current (incl. lead hour) or next event.
 
-    Returns ``{"label", "text"}`` or None. All public events are shown, also
-    those that don't count for attendance.
+    Returns ``{"label", "text", "title", "when", "place", "now"}`` or None.
+    All public events are shown, also those that don't count for attendance.
     """
     now_local = timezone.localtime(now)
     current = [e for e in events if is_active(e, now)]
@@ -154,4 +154,5 @@ def display(events, now):
     if label == 'Nächster Termin':
         when = '%s %s %s' % (WEEKDAYS[s.weekday()], s.strftime('%d.%m.'), when)
     parts = [when, e['title']] + ([e['location']] if e['location'] else [])
-    return {'label': label, 'text': ' · '.join(parts)}
+    return {'label': label, 'text': ' · '.join(parts), 'title': e['title'],
+            'when': when, 'place': e['location'], 'now': label == 'Jetzt'}

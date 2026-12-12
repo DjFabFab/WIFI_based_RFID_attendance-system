@@ -2,31 +2,39 @@
 {% block title %}Anwesend — Presency{% endblock %}
 {% block body %}
 <section class="home" aria-labelledby="home-title">
+  <div class="termin-bar{% if termin.now %} is-now{% endif %}" id="termin-bar"{% if not termin %} hidden{% endif %}>
+    <span class="termin-pill" id="termin-label">{{ termin.label }}</span>
+    <span class="termin-title" id="termin-title">{{ termin.title }}</span>
+    <span class="termin-meta" id="termin-meta">{{ termin.when }}{% if termin.place %} · {{ termin.place }}{% endif %}</span>
+  </div>
+
   <div class="home-bar">
     <span class="home-count" id="present-count">{{ initial_present|length }}</span>
     <h1 class="home-count-label" id="home-title">anwesend</h1>
-    <span class="home-hint">Token ans Lesegerät halten: Kommen &amp; Gehen</span>
+    <span class="home-hint" id="home-hint"{% if not initial_present %} hidden{% endif %}>Token ans Lesegerät halten</span>
   </div>
-  <p class="termin-line" id="termin-line" hidden><span class="termin-label" id="termin-label"></span> <span id="termin-text"></span></p>
   <p class="status-line" id="status-line" role="status" hidden>Verbindung zum Server unterbrochen – Liste evtl. nicht aktuell</p>
 
   <div class="empty-state" id="empty-state"{% if initial_present %} hidden{% endif %}>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4"/><circle cx="16" cy="11" r="2.5"/><path d="M7 11h5"/></svg>
-    <p class="empty-title">Niemand anwesend</p>
-    <p class="empty-hint">Token ans Lesegerät halten</p>
+    <span class="reader-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4M7 11h5"/><circle cx="16" cy="11" r="2.5"/></svg></span>
+    <p class="empty-title">Noch niemand da</p>
+    <p class="empty-hint">Token ans Lesegerät halten zum Kommen &amp; Gehen</p>
   </div>
 
-  <ul class="present-grid" id="present-list" aria-label="Anwesende Personen"{% if not initial_present %} hidden{% endif %}>
+  <ul class="present-list" id="present-list" aria-label="Anwesende Personen"{% if not initial_present %} hidden{% endif %}>
     {% for e in initial_present %}
-    <li class="present-item" data-card="{{ e.card_id }}">
-      <span class="present-name">{{ e.name|default:e.card_id }}</span>
-      <span class="present-since">{% if e.source == 'divera' %}<span class="badge badge-info" title="Über Divera-Status „Gerätehaus“ eingetragen">Divera</span> {% endif %}seit {{ e.since }}</span>
+    <li class="present-row" data-card="{{ e.card_id }}">
+      {% if e.source == 'divera' %}<span class="src src-divera" role="img" aria-label="über Divera eingetragen" title="Über Divera-Status „Gerätehaus“ eingetragen"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></span>{% else %}<span class="src src-token" role="img" aria-label="per Token eingetragen" title="Per Token eingetragen"></span>{% endif %}
+      <span class="present-text"><span class="present-name">{{ e.name|default:e.card_id }}</span><span class="present-since">seit {{ e.since }}</span></span>
       <button type="button" class="delete-btn" data-card="{{ e.card_id }}" aria-label="Eintrag von {{ e.name|default:e.card_id }} löschen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </li>
     {% endfor %}
   </ul>
+
+  <p class="legend" id="legend"{% if not initial_present %} hidden{% endif %}><span class="src src-token" aria-hidden="true"></span>Token <span class="src src-divera" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></span>Divera „Gerätehaus“</p>
 </section>
 {{ initial_present|json_script:"initial-present" }}
+{{ termin|json_script:"initial-termin" }}
 {% endblock %}
 {% block js %}
 <script>
@@ -34,15 +42,19 @@
   'use strict';
   var PRESENT_URL = "{% url 'present' %}";
   var DELETE_URL = "{% url 'present_delete' %}";
+  var TERMIN_URL = "{% url 'termin' %}";
   var CSRF = "{{ csrf_token }}";
   var POLL_MS = 2000;          // tiny JSON; fast enough to feel live after a scan
   var NEW_HIGHLIGHT_MS = 4000;
 
   var listEl = document.getElementById('present-list');
   var emptyEl = document.getElementById('empty-state');
+  var legendEl = document.getElementById('legend');
+  var hintEl = document.getElementById('home-hint');
   var countEl = document.getElementById('present-count');
   var statusEl = document.getElementById('status-line');
-  var ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+  var X_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+  var PHONE = '<svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>';
 
   var lastRaw = JSON.stringify(JSON.parse(document.getElementById('initial-present').textContent));
   var known = {};
@@ -51,35 +63,46 @@
 
   function label(e) { return e.name ? e.name : String(e.card_id); }
 
+  function sourceMark(e) {
+    var s = document.createElement('span');
+    s.setAttribute('role', 'img');
+    if (e.source === 'divera') {
+      s.className = 'src src-divera';
+      s.setAttribute('aria-label', 'über Divera eingetragen');
+      s.title = 'Über Divera-Status „Gerätehaus“ eingetragen';
+      s.innerHTML = PHONE;
+    } else {
+      s.className = 'src src-token';
+      s.setAttribute('aria-label', 'per Token eingetragen');
+      s.title = 'Per Token eingetragen';
+    }
+    return s;
+  }
+
   function render(rows) {
     var seen = {};
     var frag = document.createDocumentFragment();
     rows.forEach(function (e) {
       seen[e.card_id] = true;
       var li = document.createElement('li');
-      li.className = 'present-item' + (known[e.card_id] ? '' : ' is-new');
+      li.className = 'present-row' + (known[e.card_id] ? '' : ' is-new');
       li.dataset.card = e.card_id;
       var name = document.createElement('span');
       name.className = 'present-name';
       name.textContent = label(e);
       var since = document.createElement('span');
       since.className = 'present-since';
-      if (e.source === 'divera') {
-        var badge = document.createElement('span');
-        badge.className = 'badge badge-info';
-        badge.title = 'Über Divera-Status „Gerätehaus“ eingetragen';
-        badge.textContent = 'Divera';
-        since.appendChild(badge);
-        since.appendChild(document.createTextNode(' '));
-      }
-      since.appendChild(document.createTextNode(e.since ? 'seit ' + e.since : ''));
+      since.textContent = e.since ? 'seit ' + e.since : '';
+      var text = document.createElement('span');
+      text.className = 'present-text';
+      text.appendChild(name); text.appendChild(since);
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'delete-btn';
       btn.dataset.card = e.card_id;
       btn.setAttribute('aria-label', 'Eintrag von ' + label(e) + ' löschen');
-      btn.innerHTML = ICON;
-      li.appendChild(name); li.appendChild(since); li.appendChild(btn);
+      btn.innerHTML = X_ICON;
+      li.appendChild(sourceMark(e)); li.appendChild(text); li.appendChild(btn);
       frag.appendChild(li);
     });
     Kiosk.disarm();
@@ -89,7 +112,7 @@
     known = seen;
     if (hasNew && window.kioskWake) window.kioskWake();   // show the scan confirmation
     countEl.textContent = rows.length;
-    listEl.hidden = rows.length === 0;
+    listEl.hidden = legendEl.hidden = hintEl.hidden = rows.length === 0;
     emptyEl.hidden = rows.length !== 0;
     setTimeout(function () {
       var fresh = listEl.querySelectorAll('.is-new');
@@ -110,22 +133,24 @@
   }
   setInterval(poll, POLL_MS);
 
-  // Termin line: tiny cached JSON, once a minute, DOM only touched on change
-  var TERMIN_URL = "{% url 'termin' %}";
-  var terminRaw = null;
-  function pollTermin() {
-    Kiosk.getJSON(TERMIN_URL, function (t, raw) {
+  // Termin bar: tiny cached JSON once a minute, DOM only touched on change
+  var terminRaw = JSON.stringify(JSON.parse(document.getElementById('initial-termin').textContent) || {});
+  function renderTermin(t) {
+    var bar = document.getElementById('termin-bar');
+    bar.hidden = !t.title;
+    bar.classList.toggle('is-now', !!t.now);
+    document.getElementById('termin-label').textContent = t.label || '';
+    document.getElementById('termin-title').textContent = t.title || '';
+    document.getElementById('termin-meta').textContent = (t.when || '') + (t.place ? ' · ' + t.place : '');
+  }
+  setInterval(function () {
+    Kiosk.getJSON(TERMIN_URL, function (t) {
+      var raw = JSON.stringify(t);
       if (raw === terminRaw) return;
       terminRaw = raw;
-      var line = document.getElementById('termin-line');
-      line.hidden = !t.text;
-      document.getElementById('termin-label').textContent = t.label ? t.label + ':' : '';
-      document.getElementById('termin-text').textContent = t.text || '';
-      line.classList.toggle('is-now', t.label === 'Jetzt');
+      renderTermin(t);
     });
-  }
-  pollTermin();
-  setInterval(pollTermin, 60000);
+  }, 60000);
 
   listEl.addEventListener('click', function (ev) {
     var btn = ev.target.closest('.delete-btn');

@@ -44,7 +44,12 @@ def _user_entries():
 
 
 def index(request):
-	return _no_store(render(request, 'attendance/index.html', {'initial_present': _present_entries()}))
+	from django.utils import timezone
+	from . import termine
+	return _no_store(render(request, 'attendance/index.html', {
+		'initial_present': _present_entries(),
+		'termin': termine.display(termine.cached_events(), timezone.now()),
+	}))
 
 
 def process(request):
