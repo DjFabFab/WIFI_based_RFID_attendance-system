@@ -1,8 +1,10 @@
 [Unit]
 Description=RFID Serial Bridge (ESP8266 -> Django)
 After=rfid-server.service
+# Wants, not Requires: with Requires= a restart of rfid-server stops the
+# bridge and systemd does not start it again. The bridge retries HTTP
+# errors itself (5 attempts with backoff), which covers a server restart.
 Wants=rfid-server.service
-Requires=rfid-server.service
 
 [Service]
 Type=simple
