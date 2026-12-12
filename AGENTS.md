@@ -28,7 +28,9 @@ productive quickly.
     because `Log` has no check-out date). Query open entries via `open_logs()`.
     A Divera check-in closes an open entry from an earlier day the same way and
     opens a new one; a token scan only checks out (scan again to check in).
-    Entries from earlier days show the date instead of the time.
+    Privacy decision: the kiosk and `/present/` never expose check-in times;
+    `since` is empty for today and the date for earlier days. No login, notice
+    or retention limit wanted (user decision 2026-12-12).
   - `card_id` goes to the browser as a string (JS rounds above 2^53).
   - Alarm display is NOT part of this project anymore: it runs in a separate
     application. Do not re-add `/alarm/` or a Divera tab switcher here. The

@@ -32,8 +32,9 @@ def _present_entries():
 		'name': log.name,
 		'card_id': str(log.card_id),
 		'date': log.date.strftime('%d.%m.%Y'),
-		# Entries from an earlier day show the date instead of the time.
-		'since': log.time_in.strftime('%H:%M') if log.date == today else log.date.strftime('%d.%m.'),
+		# Privacy: the check-in time never leaves the server. Only entries from
+		# an earlier day carry their date, to spot forgotten check-outs.
+		'since': '' if log.date == today else log.date.strftime('%d.%m.'),
 		'source': 'divera' if log.status == 'divera' else 'rfid',
 	} for log in logs]
 

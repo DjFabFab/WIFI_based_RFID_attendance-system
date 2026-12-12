@@ -22,7 +22,7 @@
     {% for e in initial_present %}
     <li class="present-row" data-card="{{ e.card_id }}">
       {% if e.source == 'divera' %}<span class="src src-divera" role="img" aria-label="über Divera eingetragen" title="Über Divera-Status „Gerätehaus“ eingetragen"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></span>{% else %}<span class="src src-token" role="img" aria-label="per Token eingetragen" title="Per Token eingetragen"></span>{% endif %}
-      <span class="present-text"><span class="present-name">{{ e.name|default:e.card_id }}</span><span class="present-since">seit {{ e.since }}</span></span>
+      <span class="present-text"><span class="present-name">{{ e.name|default:e.card_id }}</span>{% if e.since %}<span class="present-since">seit {{ e.since }}</span>{% endif %}</span>
       <button type="button" class="delete-btn" data-card="{{ e.card_id }}" aria-label="Eintrag von {{ e.name|default:e.card_id }} löschen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </li>
     {% endfor %}

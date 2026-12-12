@@ -285,9 +285,10 @@ class KioskUiTests(TestCase):
         self.assertNotContains(resp, "bootstrap")
         self.assertNotContains(resp, "jquery")
 
-    def test_present_includes_since(self):
+    def test_present_hides_check_in_time_of_today(self):
         entry = self.client.get("/present/").json()[0]
-        self.assertRegex(entry["since"], r"^\d{2}:\d{2}$")
+        self.assertEqual(entry["since"], "")
+        self.assertNotContains(self.client.get("/"), '<span class="present-since">')
 
     def test_present_delete_requires_post(self):
         self.assertEqual(self.client.get("/present/delete/").status_code, 405)
