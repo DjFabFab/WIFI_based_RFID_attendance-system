@@ -101,6 +101,12 @@ productive quickly.
   scroll, and the name field must stay above the on-screen keyboard
   (keyboard ≈ 255px tall; keys 46px).
 
+- Kiosk browser on the Pi: never reload it via CDP `/json/new` - that opens a
+  normal Chromium window (address bar, taskbar) outside kiosk mode. To reload
+  after a deploy, restart it (as `pi`):
+  `pkill -x chromium; sleep 3; XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 nohup /usr/local/bin/kiosk-browser.sh >/tmp/kiosk.log 2>&1 &`
+  Verify with `grim` (screenshot), not only with HTTP status codes.
+
 - Project-specific patterns & conventions
   - Views: function-based; the manage page keeps the selected user in the
     session (`selected_card_id`). No module-level mutable state.
