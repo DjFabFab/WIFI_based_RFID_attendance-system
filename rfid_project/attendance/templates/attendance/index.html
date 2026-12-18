@@ -8,7 +8,7 @@
     <span class="termin-pill" id="termin-label">{{ termin.label }}</span>
     <span class="termin-title" id="termin-title">{{ termin.title }}</span>
     <span class="termin-meta" id="termin-meta">{{ termin.when }}{% if termin.place %} · {{ termin.place }}{% endif %}</span>
-    <button type="button" class="termin-transfer-btn" id="termin-transfer" aria-disabled="true" aria-haspopup="dialog" aria-controls="transfer-hint-dialog" aria-label="Anwesenheit in die Verwaltung übertragen (noch nicht aktiv)"{% if termin.kind != 'termin' or not termin.title %} hidden{% endif %}>Verwaltung übertragen</button>
+    <button type="button" class="termin-transfer-btn" id="termin-transfer" aria-disabled="true" aria-haspopup="dialog" aria-controls="transfer-hint-dialog" aria-label="Anwesenheit erfassen (noch nicht aktiv)"{% if termin.kind != 'termin' or not termin.title %} hidden{% endif %}>Anwesenheit erfassen</button>
   </div>
 
   <p class="status-line" id="status-line" role="status" hidden>Verbindung zum Server unterbrochen – Liste evtl. nicht aktuell</p>

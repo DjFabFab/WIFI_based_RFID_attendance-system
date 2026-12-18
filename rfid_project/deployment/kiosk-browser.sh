@@ -21,7 +21,7 @@ loaded() {
 }
 
 for attempt in $(seq 1 "$ATTEMPTS"); do
-  chromium --kiosk --ozone-platform=wayland --enable-features=WaylandWindowDecorations --remote-debugging-port=9222 --remote-allow-origins=http://127.0.0.1:9222 --noerrdialogs --disable-infobars --disable-session-crashed-bubble --incognito --no-first-run --no-default-browser-check --disable-pinch --overscroll-history-navigation=0 --disable-features=Translate --user-data-dir=/home/pi/.config/presency-kiosk "$URL" &
+  chromium --kiosk --start-fullscreen --ozone-platform=wayland --remote-debugging-port=9222 --remote-allow-origins=http://127.0.0.1:9222 --noerrdialogs --disable-infobars --disable-session-crashed-bubble --incognito --no-first-run --no-default-browser-check --disable-pinch --overscroll-history-navigation=0 --disable-features=Translate,WaylandWindowDecorations --user-data-dir=/home/pi/.config/presency-kiosk "$URL" &
   CHROMIUM_PID=$!
 
   for _ in $(seq 1 60); do
