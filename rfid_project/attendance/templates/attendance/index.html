@@ -8,6 +8,7 @@
     <span class="termin-pill" id="termin-label">{{ termin.label }}</span>
     <span class="termin-title" id="termin-title">{{ termin.title }}</span>
     <span class="termin-meta" id="termin-meta">{{ termin.when }}{% if termin.place %} · {{ termin.place }}{% endif %}</span>
+    <button type="button" class="termin-transfer-btn" id="termin-transfer" aria-disabled="true" aria-haspopup="dialog" aria-controls="transfer-hint-dialog" aria-label="Anwesenheit in die Verwaltung übertragen (noch nicht aktiv)"{% if termin.kind != 'termin' or not termin.title %} hidden{% endif %}>Verwaltung übertragen</button>
   </div>
 
   <p class="status-line" id="status-line" role="status" hidden>Verbindung zum Server unterbrochen – Liste evtl. nicht aktuell</p>
@@ -30,6 +31,15 @@
 
   <p class="legend" id="legend"{% if not initial_present %} hidden{% endif %}><span class="src src-token" aria-hidden="true"></span>Token <span class="src src-divera" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></span>Divera „Gerätehaus“<span class="legend-hint">Token ans Lesegerät halten: Kommen &amp; Gehen</span></p>
 </section>
+
+<div class="termin-dialog-backdrop" id="transfer-hint-dialog" hidden>
+  <div class="termin-dialog" role="dialog" aria-modal="true" aria-labelledby="transfer-hint-title" aria-describedby="transfer-hint-text">
+    <h2 class="termin-dialog-title" id="transfer-hint-title">Verwaltungübertragung</h2>
+    <p class="termin-dialog-text" id="transfer-hint-text">Die manuelle Übertragung der Anwesenheit in die Verwaltung ist noch nicht aktiv.</p>
+    <button type="button" class="btn btn-primary termin-dialog-close" id="transfer-hint-close">Verstanden</button>
+  </div>
+</div>
+
 {{ initial_present|json_script:"initial-present" }}
 {{ termin|json_script:"initial-termin" }}
 {% endblock %}
@@ -49,6 +59,10 @@
   var legendEl = document.getElementById('legend');
   var countEl = document.getElementById('present-count');
   var statusEl = document.getElementById('status-line');
+  var transferBtn = document.getElementById('termin-transfer');
+  var transferHint = document.getElementById('transfer-hint-dialog');
+  var transferHintClose = document.getElementById('transfer-hint-close');
+  var transferReturnFocus = null;
   var X_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
   var PHONE = '<svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>';
 
@@ -145,7 +159,35 @@
     document.getElementById('termin-label').textContent = t.label || '';
     document.getElementById('termin-title').textContent = t.title || '';
     document.getElementById('termin-meta').textContent = (t.when || '') + (t.place ? ' · ' + t.place : '');
+    transferBtn.hidden = t.kind !== 'termin' || !t.title;
   }
+
+  function closeTransferHint() {
+    if (transferHint.hidden) return;
+    transferHint.hidden = true;
+    if (transferReturnFocus && document.contains(transferReturnFocus)) transferReturnFocus.focus();
+    transferReturnFocus = null;
+  }
+
+  transferBtn.addEventListener('click', function () {
+    if (transferBtn.getAttribute('aria-disabled') !== 'true') {
+      // After activation: ask “Möchtest du das wirklich machen? Folgende
+      // Änderungen werden jetzt übernommen:” with the current attendance list
+      // before calling the manual transfer endpoint.
+      return;
+    }
+    transferReturnFocus = document.activeElement;
+    transferHint.hidden = false;
+    transferHintClose.focus();
+  });
+  transferHintClose.addEventListener('click', closeTransferHint);
+  transferHint.addEventListener('click', function (ev) {
+    if (ev.target === transferHint) closeTransferHint();
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') closeTransferHint();
+  });
+
   setInterval(function () {
     Kiosk.getJSON(TERMIN_URL, function (t) {
       var raw = JSON.stringify(t);

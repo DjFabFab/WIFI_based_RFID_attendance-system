@@ -269,6 +269,47 @@ button { cursor: pointer; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.termin-transfer-btn {
+  flex: 0 0 auto;
+  min-height: var(--touch);
+  padding: 0 .75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-soft);
+  font-size: .9rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+/* aria-disabled keeps the button focusable so a tap can explain why it is off. */
+.termin-transfer-btn[aria-disabled="true"] {
+  background: var(--surface);
+  color: var(--text-mute);
+  opacity: .55;
+  cursor: help;
+}
+
+.termin-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(0, 0, 0, .65);
+}
+.termin-dialog {
+  width: min(100%, 380px);
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+.termin-dialog-title { font-size: 1.25rem; }
+.termin-dialog-text { margin-top: .55rem; color: var(--text-soft); font-size: 1rem; }
+.termin-dialog-close { width: 100%; margin-top: 1rem; }
 
 .present-list {
   list-style: none;
